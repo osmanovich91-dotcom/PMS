@@ -109,4 +109,5 @@ html=html.replace('''<input type="file" id="backup-file" accept="application/jso
         </div></div>''')
 assert 'fetch(' not in js and 'EventSource' not in js
 open(os.path.join(root,'standalone','Index.html'),'w').write(html)
+open(os.path.join(root,'index.html'),'w').write(html)  # GitHub Pages entry
 print(len(html))

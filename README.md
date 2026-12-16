@@ -103,3 +103,7 @@ All endpoints need a signed-in session except login and health.
 `standalone/Index.html` is the whole site in one file. Double-click it to open it in Chrome or Edge, then sign in with `admin` / `admin123`. Data is saved in that browser only (use **Staff → Download backup** regularly). Use the server version above when several desks or phones need to share the same data.
 
 To rebuild it after changing `public/`: `python3 scripts/build_standalone.py`
+
+### GitHub Pages
+
+The root `index.html` is a copy of the single-file version, so with Pages turned on (branch `main`, folder `/ (root)`) the site opens at `https://osmanovich91-dotcom.github.io/PMS/`. Each browser that opens it keeps its own data.
