@@ -604,3 +604,12 @@ revoke all on function public.pms_call(text, text, jsonb, date) from public;
 grant execute on function public.pms_login(text, text) to anon, authenticated;
 grant execute on function public.pms_logout(text) to anon, authenticated;
 grant execute on function public.pms_call(text, text, jsonb, date) to anon, authenticated;
+
+-- Pin search_path on every internal function.
+do $$
+declare f record;
+begin
+  for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'pms' loop
+    execute format('alter function %s set search_path = pms, public, extensions', f.sig);
+  end loop;
+end $$;
