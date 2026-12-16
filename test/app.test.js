@@ -153,7 +153,7 @@ test('admin customizes an employee: name, username, title, permissions; then rem
   assert.deepEqual(c.body.permissions, ['checkin']);
   assert.equal((await call('omar', 'POST', '/api/auth/login', { username: 'omar', password: 'secret1' })).status, 200);
   const { body: board } = await call('omar', 'GET', '/api/board');
-  const r = board.rooms.find((x) => x.status === 'available');
+  const r = board.rooms.find((x) => x.status === 'available' && !x.currentStay && !x.nextReservation && !x.arrivalToday);
   // allowed: check in; not allowed: maintenance, history
   const st = await call('omar', 'POST', '/api/stays', { roomId: r.id, guestName: 'Perm Test', checkInDate: today, checkOutDate: '2026-12-30', checkInNow: true });
   assert.equal(st.status, 200);
@@ -193,4 +193,46 @@ test('staff can change their own password', async () => {
   assert.equal((await call('admin', 'POST', '/api/me/password', { currentPassword: 'wrong', newPassword: 'newpass1' })).status, 400);
   assert.equal((await call('admin', 'POST', '/api/me/password', { currentPassword: 'admin123', newPassword: 'newpass1' })).status, 200);
   assert.equal((await call('x', 'POST', '/api/auth/login', { username: 'admin', password: 'newpass1' })).status, 200);
+});
+
+test('expected guest without a room: amount in USD, room assigned at check-in, payments in several currencies', async () => {
+  const add = await call('admin', 'POST', '/api/stays', { guestName: 'Lina Hassan', checkInDate: today, checkOutDate: '2026-12-31', amountUsd: '450.5', checkInNow: false });
+  assert.equal(add.status, 200, JSON.stringify(add.body));
+  assert.equal(add.body.room_id, null);
+  assert.equal(add.body.amount_usd, 450.5);
+  const list = await call('admin', 'GET', '/api/arrivals');
+  const row = list.body.items.find((x) => x.id === add.body.id);
+  assert.ok(row && row.room_number === null);
+  // check-in needs a room
+  assert.equal((await call('admin', 'POST', `/api/stays/${add.body.id}/check-in`, {})).status, 400);
+  const { body: board } = await call('admin', 'GET', '/api/board');
+  const free = board.rooms.find((r) => r.status === 'available' && !r.nextReservation && !r.arrivalToday);
+  const ci = await call('admin', 'POST', `/api/stays/${add.body.id}/check-in`, {
+    roomId: free.id, payments: [{ amount: '200', currency: 'USD' }, { amount: 5000, currency: 'egp', note: 'cash' }, { amount: '', currency: 'EUR' }],
+  });
+  assert.equal(ci.status, 200, JSON.stringify(ci.body));
+  assert.equal(ci.body.room_id, free.id);
+  assert.deepEqual(ci.body.payments.map((p) => `${p.amount} ${p.currency}`), ['200 USD', '5000 EGP']);
+  // later card payment; bad currency rejected
+  assert.equal((await call('admin', 'POST', `/api/stays/${add.body.id}/payments`, { amount: 50, currency: 'CARD' })).status, 200);
+  assert.equal((await call('admin', 'POST', `/api/stays/${add.body.id}/payments`, { amount: 5, currency: 'JPY' })).status, 400);
+  assert.equal((await call('admin', 'POST', `/api/stays/${add.body.id}/payments`, { amount: -5, currency: 'USD' })).status, 400);
+  const room = (await call('admin', 'GET', `/api/rooms/${free.id}`)).body;
+  assert.equal(room.room.status, 'occupied');
+  assert.equal(room.stays[0].payments.length, 3);
+  // edit amount
+  const ed = await call('admin', 'PATCH', `/api/stays/${add.body.id}`, { amountUsd: 500 });
+  assert.equal(ed.body.amount_usd, 500);
+  const { body: h } = await call('admin', 'GET', '/api/history?limit=10');
+  assert.ok(h.items.some((x) => x.action === 'payment' && x.details.includes('5000.00 EGP')));
+});
+
+test('unassigned reservation can get a room via change room', async () => {
+  const add = await call('admin', 'POST', '/api/stays', { guestName: 'No Room Yet', checkInDate: '2026-12-25', checkOutDate: '2026-12-26', checkInNow: false });
+  const { body: board } = await call('admin', 'GET', '/api/board');
+  const r = board.rooms.find((x) => x.status === 'available' && !x.currentStay && !x.nextReservation && !x.arrivalToday);
+  const mv = await call('admin', 'POST', `/api/stays/${add.body.id}/move`, { roomId: r.id });
+  assert.equal(mv.status, 200, JSON.stringify(mv.body));
+  assert.equal(mv.body.room_id, r.id);
+  assert.equal((await call('admin', 'POST', `/api/stays/${add.body.id}/cancel`)).status, 200);
 });

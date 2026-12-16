@@ -107,7 +107,8 @@ function createApp(db, opts = {}) {
 
   app.post('/api/stays', mutate((req) => svc.addGuest(req.user, req.body)));
   app.patch('/api/stays/:id', mutate((req) => svc.editGuest(req.user, Number(req.params.id), req.body)));
-  app.post('/api/stays/:id/check-in', mutate((req) => svc.checkIn(req.user, Number(req.params.id))));
+  app.post('/api/stays/:id/check-in', mutate((req) => svc.checkIn(req.user, Number(req.params.id), req.body || {})));
+  app.post('/api/stays/:id/payments', mutate((req) => svc.addPayment(req.user, Number(req.params.id), req.body)));
   app.post('/api/stays/:id/check-out', mutate((req) => svc.checkOut(req.user, Number(req.params.id))));
   app.post('/api/stays/:id/cancel', mutate((req) => svc.cancelReservation(req.user, Number(req.params.id))));
   app.post('/api/stays/:id/move', mutate((req) => svc.changeRoom(req.user, Number(req.params.id), req.body?.roomId)));

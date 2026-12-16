@@ -76,8 +76,9 @@ const LocalBackend = (() => {
     if (method === 'PATCH' && (r = m(/^\/api\/stays\/(\d+)$/))) return mutate('edit_guest', { ...body, id: Number(r[1]) });
     if (method === 'POST' && (r = m(/^\/api\/stays\/(\d+)\/(check-in|check-out|cancel|move)$/))) {
       const action = { 'check-in': 'check_in', 'check-out': 'check_out', cancel: 'cancel', move: 'move' }[r[2]];
-      return mutate(action, { id: Number(r[1]), roomId: body?.roomId });
+      return mutate(action, { id: Number(r[1]), roomId: body?.roomId ?? null, payments: body?.payments || [] });
     }
+    if (method === 'POST' && (r = m(/^\/api\/stays\/(\d+)\/payments$/))) return mutate('add_payment', { ...body, id: Number(r[1]) });
     if (method === 'GET' && path === '/api/history') return call('history', { roomId: q.roomId || '', limit: Number(q.limit) || 50, offset: Number(q.offset) || 0 });
     if (method === 'GET' && path === '/api/users') return call('user_list');
     if (method === 'POST' && path === '/api/users') return mutate('user_create', body);

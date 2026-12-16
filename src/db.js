@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS rooms (
 -- A stay is one guest booking. reserved -> checked_in -> checked_out (or cancelled).
 CREATE TABLE IF NOT EXISTS stays (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
-  room_id         INTEGER NOT NULL REFERENCES rooms(id),
+  room_id         INTEGER REFERENCES rooms(id),            -- NULL = reservation without a room yet
   guest_name      TEXT NOT NULL,
   phone           TEXT,
   notes           TEXT,
@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS stays (
   checked_in_at   TEXT,
   checked_out_at  TEXT,
   created_by      INTEGER REFERENCES users(id),
-  created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+  amount_usd      REAL NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_stays_room_status ON stays(room_id, status);
 CREATE INDEX IF NOT EXISTS idx_stays_dates ON stays(check_in_date, check_out_date);
@@ -84,6 +85,42 @@ function migrate(db) {
   if (!cols.includes('title')) db.exec("ALTER TABLE users ADD COLUMN title TEXT NOT NULL DEFAULT ''");
   if (!cols.includes('permissions')) db.exec("ALTER TABLE users ADD COLUMN permissions TEXT NOT NULL DEFAULT '[\"checkin\",\"checkout\",\"edit_guests\",\"housekeeping\",\"maintenance\",\"history\"]'");
   if (!cols.includes('deleted')) db.exec('ALTER TABLE users ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0');
+
+  // v3: reservations may have no room yet, a USD amount, and payments.
+  const stayCols = db.prepare('PRAGMA table_info(stays)').all();
+  if (stayCols.find((c) => c.name === 'room_id')?.notnull) {
+    db.exec(`
+      PRAGMA foreign_keys = OFF;
+      BEGIN;
+      CREATE TABLE stays_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        room_id INTEGER REFERENCES rooms(id),
+        guest_name TEXT NOT NULL, phone TEXT, notes TEXT,
+        check_in_date TEXT NOT NULL, check_out_date TEXT NOT NULL, check_out_time TEXT NOT NULL DEFAULT '12:00',
+        status TEXT NOT NULL CHECK (status IN ('reserved','checked_in','checked_out','cancelled')),
+        checked_in_at TEXT, checked_out_at TEXT, created_by INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        amount_usd REAL NOT NULL DEFAULT 0
+      );
+      INSERT INTO stays_new (id, room_id, guest_name, phone, notes, check_in_date, check_out_date, check_out_time, status, checked_in_at, checked_out_at, created_by, created_at)
+        SELECT id, room_id, guest_name, phone, notes, check_in_date, check_out_date, check_out_time, status, checked_in_at, checked_out_at, created_by, created_at FROM stays;
+      DROP TABLE stays;
+      ALTER TABLE stays_new RENAME TO stays;
+      CREATE INDEX IF NOT EXISTS idx_stays_room_status ON stays(room_id, status);
+      CREATE INDEX IF NOT EXISTS idx_stays_dates ON stays(check_in_date, check_out_date);
+      COMMIT;
+      PRAGMA foreign_keys = ON;`);
+  }
+  db.exec(`CREATE TABLE IF NOT EXISTS payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    stay_id INTEGER NOT NULL REFERENCES stays(id),
+    amount REAL NOT NULL CHECK (amount > 0),
+    currency TEXT NOT NULL CHECK (currency IN ('USD','EUR','EGP','GBP','CARD','OTHER')),
+    note TEXT NOT NULL DEFAULT '',
+    user_id INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_payments_stay ON payments(stay_id);`);
 }
 
 function seed(db) {

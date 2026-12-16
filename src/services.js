@@ -16,8 +16,24 @@ const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD').refine((s
 const TIME = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
 const NAME = z.string().trim().min(2, 'Name is too short').max(100);
 
+const AMOUNT = z.union([z.number(), z.string()]).optional().transform((v, ctx) => {
+  if (v === undefined || v === null || String(v).trim() === '') return 0;
+  const n = Math.round(Number(v) * 100) / 100;
+  if (!Number.isFinite(n) || n < 0 || n > 1e7) { ctx.addIssue({ code: 'custom', message: 'Enter a valid amount' }); return z.NEVER; }
+  return n;
+});
+const CURRENCIES = ['USD', 'EUR', 'EGP', 'GBP', 'CARD', 'OTHER'];
+const PAYMENT = z.object({
+  amount: z.union([z.number(), z.string()]),
+  currency: z.string().transform((c) => c.toUpperCase()).pipe(z.enum(CURRENCIES, { message: 'Choose a payment currency' })),
+  note: z.string().trim().max(200).optional().default(''),
+});
+const PAYMENTS = z.array(PAYMENT).max(10).optional().default([]);
+
 const stayInput = z.object({
-  roomId: z.coerce.number().int().positive(),
+  roomId: z.coerce.number().int().positive().nullable().optional(),
+  amountUsd: AMOUNT,
+  payments: PAYMENTS,
   guestName: NAME,
   phone: z.string().trim().max(40).optional().default(''),
   notes: z.string().trim().max(500).optional().default(''),
@@ -34,6 +50,7 @@ const stayUpdate = z.object({
   checkInDate: DATE.optional(),
   checkOutDate: DATE.optional(),
   checkOutTime: TIME.optional(),
+  amountUsd: AMOUNT,
 });
 
 // What a reception account may do. Admins can always do everything, plus manage staff.
@@ -120,6 +137,24 @@ function createServices(db, { today = () => localToday() } = {}) {
   };
   const log = (user, roomId, stayId, action, details) => q.log.run(roomId, stayId ?? null, user.id, action, details ?? null);
   const setRoom = (roomId, status, note = null) => q.setRoom.run(status, note, roomId);
+  const fmt2 = (n) => Number(n).toFixed(2);
+  function withPayments(stay) {
+    if (!stay) return stay;
+    const payments = db.prepare(`SELECT p.id, p.amount, p.currency, p.note, p.created_at, u.full_name AS user_name
+      FROM payments p LEFT JOIN users u ON u.id = p.user_id WHERE p.stay_id = ? ORDER BY p.id`).all(stay.id);
+    return { ...stay, payments };
+  }
+  const withPaymentsAll = (list) => list.map(withPayments);
+  function addPayments(user, stay, list) {
+    for (const p of list || []) {
+      if (p.amount === '' || p.amount === null || p.amount === undefined) continue;
+      const amount = Math.round(Number(p.amount) * 100) / 100;
+      if (!Number.isFinite(amount) || amount <= 0) throw new AppError(400, 'Payment amount must be more than 0', { payAmount: 'Must be more than 0' });
+      db.prepare('INSERT INTO payments (stay_id, amount, currency, note, user_id) VALUES (?, ?, ?, ?, ?)').run(stay.id, amount, p.currency, p.note || '', user.id);
+      const label = p.currency === 'CARD' ? '(card)' : p.currency === 'OTHER' ? '(other)' : p.currency;
+      log(user, stay.room_id, stay.id, 'payment', `Payment from ${stay.guest_name}: ${fmt2(amount)} ${label}${p.note ? ` – ${p.note}` : ''}`);
+    }
+  }
 
   function checkDates(inDate, outDate) {
     if (outDate <= inDate) throw new AppError(400, 'Check-out date must be after check-in date', { checkOutDate: 'Must be after check-in' });
@@ -150,7 +185,7 @@ function createServices(db, { today = () => localToday() } = {}) {
     for (const s of arrivals) arr[s.room_id] ??= s;
     const nxt = {};
     for (const s of upcoming) nxt[s.room_id] ??= s;
-    return rooms.map((r) => ({ ...r, currentStay: cur[r.id] || null, arrivalToday: arr[r.id] || null, nextReservation: nxt[r.id] || null }));
+    return rooms.map((r) => ({ ...r, currentStay: withPayments(cur[r.id]) || null, arrivalToday: arr[r.id] || null, nextReservation: nxt[r.id] || null }));
   }
 
   function summary() {
@@ -168,17 +203,17 @@ function createServices(db, { today = () => localToday() } = {}) {
   function todayLists() {
     const t = today();
     const arrivals = db.prepare(`
-      SELECT s.*, r.number AS room_number, r.status AS room_status FROM stays s JOIN rooms r ON r.id = s.room_id
+      SELECT s.*, r.number AS room_number, r.status AS room_status FROM stays s LEFT JOIN rooms r ON r.id = s.room_id
       WHERE s.status = 'reserved' AND s.check_in_date <= ? ORDER BY s.check_in_date, r.number`).all(t);
     const departures = db.prepare(`
       SELECT s.*, r.number AS room_number FROM stays s JOIN rooms r ON r.id = s.room_id
       WHERE s.status = 'checked_in' AND s.check_out_date <= ? ORDER BY s.check_out_date, s.check_out_time, r.number`).all(t);
-    return { today: t, arrivals, departures };
+    return { today: t, arrivals: withPaymentsAll(arrivals), departures: withPaymentsAll(departures) };
   }
 
   function roomDetail(roomId, user) {
     const room = getRoom(roomId);
-    const stays = db.prepare(`SELECT * FROM stays WHERE room_id = ? AND status IN ('reserved','checked_in') ORDER BY check_in_date`).all(roomId);
+    const stays = withPaymentsAll(db.prepare(`SELECT * FROM stays WHERE room_id = ? AND status IN ('reserved','checked_in') ORDER BY check_in_date`).all(roomId));
     const history = !user || can(user, 'history') ? listHistory({ roomId, limit: 20 }).items : [];
     return { room, stays, history };
   }
@@ -189,11 +224,11 @@ function createServices(db, { today = () => localToday() } = {}) {
     date = date && DATE.safeParse(date).success ? date : t;
     const rows = db.prepare(`
       SELECT s.*, r.number AS room_number, r.room_type, r.status AS room_status, u.full_name AS created_by_name
-      FROM stays s JOIN rooms r ON r.id = s.room_id LEFT JOIN users u ON u.id = s.created_by
+      FROM stays s LEFT JOIN rooms r ON r.id = s.room_id LEFT JOIN users u ON u.id = s.created_by
       WHERE (s.status = 'reserved' AND (s.check_in_date = ? OR (? = ? AND s.check_in_date < ?)))
          OR (s.status IN ('checked_in','checked_out') AND s.check_in_date = ? AND s.checked_in_at IS NOT NULL)
       ORDER BY CASE s.status WHEN 'reserved' THEN 0 ELSE 1 END, r.number`).all(date, date, t, date, date);
-    return { date, today: t, items: rows };
+    return { date, today: t, items: withPaymentsAll(rows) };
   }
 
   function listHistory({ roomId, limit = 50, offset = 0 } = {}) {
@@ -217,44 +252,63 @@ function createServices(db, { today = () => localToday() } = {}) {
     requirePerm(user, 'checkin');
     const d = parse(stayInput, input);
     checkDates(d.checkInDate, d.checkOutDate);
+    if (d.checkInNow && !d.roomId) throw new AppError(400, 'Choose a room to check the guest in', { roomId: 'Choose a room' });
     return tx(db, () => {
-      const room = getRoom(d.roomId);
+      const room = d.roomId ? getRoom(d.roomId) : null;
       if (d.checkInNow) {
         if (d.checkInDate > today()) throw new AppError(400, 'Cannot check in before the check-in date. Save as a reservation instead.', { checkInDate: 'Is in the future' });
         if (room.status !== 'available') throw new AppError(409, `Room ${room.number} is not available (${room.status})`);
       }
-      checkOverlap(room.id, null, d.checkInDate, d.checkOutDate);
+      if (room) checkOverlap(room.id, null, d.checkInDate, d.checkOutDate);
       const status = d.checkInNow ? 'checked_in' : 'reserved';
       const { lastInsertRowid } = db.prepare(`
-        INSERT INTO stays (room_id, guest_name, phone, notes, check_in_date, check_out_date, check_out_time, status, checked_in_at, created_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${d.checkInNow ? "datetime('now')" : 'NULL'}, ?)`)
-        .run(room.id, d.guestName, d.phone, d.notes, d.checkInDate, d.checkOutDate, d.checkOutTime, status, user.id);
+        INSERT INTO stays (room_id, guest_name, phone, notes, check_in_date, check_out_date, check_out_time, status, checked_in_at, created_by, amount_usd)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${d.checkInNow ? "datetime('now')" : 'NULL'}, ?, ?)`)
+        .run(room ? room.id : null, d.guestName, d.phone, d.notes, d.checkInDate, d.checkOutDate, d.checkOutTime, status, user.id, d.amountUsd);
       const stayId = Number(lastInsertRowid);
+      const amt = d.amountUsd > 0 ? `, total ${fmt2(d.amountUsd)} USD` : '';
       if (d.checkInNow) {
         setRoom(room.id, 'occupied');
-        log(user, room.id, stayId, 'check_in', `${d.guestName} checked in to room ${room.number} (until ${d.checkOutDate} ${d.checkOutTime})`);
+        log(user, room.id, stayId, 'check_in', `${d.guestName} checked in to room ${room.number} (until ${d.checkOutDate} ${d.checkOutTime})${amt}`);
       } else {
-        log(user, room.id, stayId, 'reservation', `Reservation for ${d.guestName} in room ${room.number}, ${d.checkInDate} to ${d.checkOutDate}`);
+        log(user, room?.id ?? null, stayId, 'reservation', `Reservation for ${d.guestName}${room ? ` in room ${room.number}` : ' (room not assigned yet)'}, ${d.checkInDate} to ${d.checkOutDate}${amt}`);
       }
-      return getStay(stayId);
+      addPayments(user, getStay(stayId), d.payments);
+      return withPayments(getStay(stayId));
     });
   }
 
-  function checkIn(user, stayId) {
+  function checkIn(user, stayId, input = {}) {
     requirePerm(user, 'checkin');
+    const payments = parse(PAYMENTS, input.payments ?? []);
     return tx(db, () => {
       const s = getStay(stayId);
       if (s.status !== 'reserved') throw new AppError(409, 'This guest is not waiting to check in');
       if (s.check_in_date > today()) throw new AppError(400, `Check-in date is ${s.check_in_date}`);
-      const room = getRoom(s.room_id);
-      if (room.status !== 'available') throw new AppError(409, `Room ${room.number} is not ready (${room.status}). Change the room or mark it clean first.`);
-      // Arriving late: check-in date becomes today if it was earlier.
+      const roomId = input.roomId ? Number(input.roomId) : s.room_id;
+      if (!roomId) throw new AppError(400, 'Choose a room for this guest', { roomId: 'Choose a room' });
+      const room = getRoom(roomId);
+      if (room.status !== 'available') throw new AppError(409, `Room ${room.number} is not ready (${room.status}). Choose another room or mark it clean first.`);
       const inDate = s.check_in_date < today() ? today() : s.check_in_date;
       if (s.check_out_date <= inDate) throw new AppError(400, 'Check-out date has passed. Edit the dates first.');
-      db.prepare("UPDATE stays SET status = 'checked_in', checked_in_at = datetime('now'), check_in_date = ? WHERE id = ?").run(inDate, s.id);
+      checkOverlap(room.id, s.id, inDate, s.check_out_date);
+      db.prepare("UPDATE stays SET status = 'checked_in', checked_in_at = datetime('now'), check_in_date = ?, room_id = ? WHERE id = ?").run(inDate, room.id, s.id);
       setRoom(room.id, 'occupied');
-      log(user, room.id, s.id, 'check_in', `${s.guest_name} checked in to room ${room.number}`);
-      return getStay(s.id);
+      log(user, room.id, s.id, 'check_in', `${s.guest_name} checked in to room ${room.number}${s.amount_usd > 0 ? `, total ${fmt2(s.amount_usd)} USD` : ''}`);
+      addPayments(user, getStay(s.id), payments);
+      return withPayments(getStay(s.id));
+    });
+  }
+
+  function addPayment(user, stayId, input) {
+    if (!can(user, 'checkin') && !can(user, 'checkout')) throw new AppError(403, 'Your account is not allowed to record payments. Ask the admin.');
+    const p = parse(PAYMENT, input);
+    if (p.amount === '' || p.amount === undefined) throw new AppError(400, 'Enter the amount paid', { payAmount: 'Required' });
+    return tx(db, () => {
+      const s = getStay(stayId);
+      if (s.status === 'cancelled') throw new AppError(409, 'This reservation was cancelled');
+      addPayments(user, s, [p]);
+      return withPayments(getStay(s.id));
     });
   }
 
@@ -277,8 +331,8 @@ function createServices(db, { today = () => localToday() } = {}) {
       const s = getStay(stayId);
       if (s.status !== 'reserved') throw new AppError(409, 'Only reservations that have not checked in can be cancelled');
       db.prepare("UPDATE stays SET status = 'cancelled' WHERE id = ?").run(s.id);
-      const room = getRoom(s.room_id);
-      log(user, room.id, s.id, 'cancel', `Reservation for ${s.guest_name} in room ${room.number} cancelled`);
+      const room = s.room_id ? getRoom(s.room_id) : null;
+      log(user, s.room_id, s.id, 'cancel', `Reservation for ${s.guest_name}${room ? ` in room ${room.number}` : ''} cancelled`);
       return getStay(s.id);
     });
   }
@@ -296,23 +350,25 @@ function createServices(db, { today = () => localToday() } = {}) {
         check_in_date: d.checkInDate ?? s.check_in_date,
         check_out_date: d.checkOutDate ?? s.check_out_date,
         check_out_time: d.checkOutTime ?? s.check_out_time,
+        amount_usd: input && Object.prototype.hasOwnProperty.call(input, 'amountUsd') ? d.amountUsd : s.amount_usd,
       };
       checkDates(next.check_in_date, next.check_out_date);
       if (s.status === 'checked_in' && next.check_in_date > today()) throw new AppError(400, 'A checked-in guest cannot have a future check-in date');
       checkOverlapExcludingInHouse(s, next);
-      const changes = Object.keys(next).filter((k) => (next[k] ?? '') !== (s[k] ?? ''));
+      const changes = Object.keys(next).filter((k) => String(next[k] ?? '') !== String(s[k] ?? ''));
       if (changes.length === 0) return s;
-      db.prepare(`UPDATE stays SET guest_name = ?, phone = ?, notes = ?, check_in_date = ?, check_out_date = ?, check_out_time = ? WHERE id = ?`)
-        .run(next.guest_name, next.phone, next.notes, next.check_in_date, next.check_out_date, next.check_out_time, s.id);
-      const room = getRoom(s.room_id);
-      const desc = changes.map((k) => `${k.replace(/_/g, ' ')}: ${s[k] || '-'} → ${next[k] || '-'}`).join('; ');
-      log(user, room.id, s.id, 'edit_guest', `Room ${room.number}, ${next.guest_name}: ${desc}`);
-      return getStay(s.id);
+      db.prepare(`UPDATE stays SET guest_name = ?, phone = ?, notes = ?, check_in_date = ?, check_out_date = ?, check_out_time = ?, amount_usd = ? WHERE id = ?`)
+        .run(next.guest_name, next.phone, next.notes, next.check_in_date, next.check_out_date, next.check_out_time, next.amount_usd, s.id);
+      const room = s.room_id ? getRoom(s.room_id) : null;
+      const desc = changes.map((k) => (k === 'amount_usd' ? `amount: ${fmt2(s[k])} → ${fmt2(next[k])} USD` : `${k.replace(/_/g, ' ')}: ${s[k] || '-'} → ${next[k] || '-'}`)).join('; ');
+      log(user, s.room_id, s.id, 'edit_guest', `${room ? `Room ${room.number}, ` : ''}${next.guest_name}: ${desc}`);
+      return withPayments(getStay(s.id));
     });
   }
 
   // For edits, only clash with *other* bookings by date (the in-house rule doesn't apply to the guest themselves).
   function checkOverlapExcludingInHouse(s, next) {
+    if (!s.room_id) return;
     const clash = q.overlap.get(s.room_id, s.id, next.check_out_date, next.check_in_date);
     if (clash) throw new AppError(409, `Those dates clash with ${clash.guest_name} (${clash.check_in_date} to ${clash.check_out_date})`);
   }
@@ -323,9 +379,9 @@ function createServices(db, { today = () => localToday() } = {}) {
     return tx(db, () => {
       const s = getStay(stayId);
       if (!['reserved', 'checked_in'].includes(s.status)) throw new AppError(409, 'This stay is closed');
-      const from = getRoom(s.room_id);
+      const from = s.room_id ? getRoom(s.room_id) : null;
       const to = getRoom(newRoomId);
-      if (from.id === to.id) throw new AppError(400, 'Guest is already in that room');
+      if (from && from.id === to.id) throw new AppError(400, 'Guest is already in that room');
       if (s.status === 'checked_in') {
         if (to.status !== 'available') throw new AppError(409, `Room ${to.number} is not available (${to.status})`);
         checkOverlap(to.id, s.id, s.check_in_date, s.check_out_date);
@@ -338,8 +394,12 @@ function createServices(db, { today = () => localToday() } = {}) {
         const clash = q.overlap.get(to.id, s.id, s.check_out_date, s.check_in_date);
         if (clash) throw new AppError(409, `Room ${to.number} is booked for ${clash.guest_name} on those dates`);
         db.prepare('UPDATE stays SET room_id = ? WHERE id = ?').run(to.id, s.id);
-        log(user, from.id, s.id, 'room_change', `Reservation for ${s.guest_name} moved from room ${from.number} to ${to.number}`);
-        log(user, to.id, s.id, 'room_change', `Reservation for ${s.guest_name} moved in from room ${from.number}`);
+        if (!from) {
+          log(user, to.id, s.id, 'room_change', `Room ${to.number} assigned to reservation for ${s.guest_name}`);
+        } else {
+          log(user, from.id, s.id, 'room_change', `Reservation for ${s.guest_name} moved from room ${from.number} to ${to.number}`);
+          log(user, to.id, s.id, 'room_change', `Reservation for ${s.guest_name} moved in from room ${from.number}`);
+        }
       }
       return getStay(s.id);
     });
@@ -469,7 +529,7 @@ function createServices(db, { today = () => localToday() } = {}) {
 
   return {
     today, listRooms, summary, todayLists, roomDetail, listHistory,
-    addGuest, checkIn, checkOut, cancelReservation, editGuest, changeRoom, roomAction,
+    addGuest, checkIn, addPayment, checkOut, cancelReservation, editGuest, changeRoom, roomAction,
     listUsers, createUser, updateUser, deleteUser, changeOwnPassword, publicUser, arrivalsFor, can,
   };
 }

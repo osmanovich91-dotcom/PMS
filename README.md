@@ -106,9 +106,15 @@ All endpoints need a signed-in session except login and health.
 - First sign-in: `admin` / `admin123`. Change it right away with **My password**.
 - The Supabase URL and publishable key are at the top of `standalone/supabase-backend.js`.
 
+## Reservations, amounts and payments
+
+- **Check-in list → + Add expected guest**: add a guest for any date with the reservation amount in USD. The room can be picked now or left as "Assign at check-in".
+- **Check in** (from the Check-in list, Today's check-in, or a room): pick the room, see the total in USD, and record what was paid. Add as many payment lines as needed in USD, EUR, EGP, GBP, Card or Other.
+- More payments can be added later from the room window. Every payment is saved in the history with the employee's name.
+
 ## Single-file offline version
 
-`standalone/Index.html` is the whole site in one file with data kept in that browser only (use **Staff → Download backup** regularly). Use it on a single front-desk computer with no internet.
+`standalone/Index.html` (older version without payments and room assignment) is the whole site in one file with data kept in that browser only (use **Staff → Download backup** regularly). Use it on a single front-desk computer with no internet.
 
 To rebuild both files after changing `public/`: `python3 scripts/build_standalone.py`
 

@@ -246,7 +246,7 @@ tr.editing td { background: rgba(214, 173, 96, .08); }
 @media (max-width: 720px) {
   .summary-3 { grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
   .summary-3 .stat { padding: 10px 12px; }
-  .ci-table th:nth-child(4), .ci-table td:nth-child(4), .ci-table th:nth-child(5), .ci-table td:nth-child(5) { display: none; }
+  .ci-table th:nth-child(5), .ci-table td:nth-child(5), .ci-table th:nth-child(6), .ci-table td:nth-child(6) { display: none; }
   .dialog-sm { height: auto; }
 }
 
@@ -258,3 +258,17 @@ tr.editing td { background: rgba(214, 173, 96, .08); }
   .page { padding: 0; }
   .panel, .stat { box-shadow: none; }
 }
+
+/* Money & payments */
+.total-box { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; background: var(--surface-2); border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: var(--radius-sm); padding: 14px 16px; }
+.total-box .label { color: var(--ink-2); font-weight: 600; }
+.total-box .amount { font-size: 28px; font-weight: 850; letter-spacing: -.02em; color: var(--accent); }
+.pay-rows { display: grid; gap: 8px; }
+.pay-row { display: grid; grid-template-columns: 1fr 130px 1fr auto; gap: 8px; align-items: center; }
+.pay-row .icon-btn { width: 34px; height: 34px; font-size: 15px; }
+.paid-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; }
+.paid-list li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; background: var(--surface-2); border-radius: 7px; }
+.money { font-weight: 700; white-space: nowrap; }
+.no-room { color: var(--accent); font-weight: 700; font-size: 13px; }
+.section-label { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; margin: 4px 0 -4px; }
+@media (max-width: 560px) { .pay-row { grid-template-columns: 1fr 110px auto; } .pay-row .pay-note { grid-column: 1 / -2; } }

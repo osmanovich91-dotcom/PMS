@@ -255,7 +255,7 @@ tr.editing td { background: rgba(214, 173, 96, .08); }
 @media (max-width: 720px) {
   .summary-3 { grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
   .summary-3 .stat { padding: 10px 12px; }
-  .ci-table th:nth-child(4), .ci-table td:nth-child(4), .ci-table th:nth-child(5), .ci-table td:nth-child(5) { display: none; }
+  .ci-table th:nth-child(5), .ci-table td:nth-child(5), .ci-table th:nth-child(6), .ci-table td:nth-child(6) { display: none; }
   .dialog-sm { height: auto; }
 }
 
@@ -267,6 +267,20 @@ tr.editing td { background: rgba(214, 173, 96, .08); }
   .page { padding: 0; }
   .panel, .stat { box-shadow: none; }
 }
+
+/* Money & payments */
+.total-box { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; background: var(--surface-2); border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: var(--radius-sm); padding: 14px 16px; }
+.total-box .label { color: var(--ink-2); font-weight: 600; }
+.total-box .amount { font-size: 28px; font-weight: 850; letter-spacing: -.02em; color: var(--accent); }
+.pay-rows { display: grid; gap: 8px; }
+.pay-row { display: grid; grid-template-columns: 1fr 130px 1fr auto; gap: 8px; align-items: center; }
+.pay-row .icon-btn { width: 34px; height: 34px; font-size: 15px; }
+.paid-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; }
+.paid-list li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; background: var(--surface-2); border-radius: 7px; }
+.money { font-weight: 700; white-space: nowrap; }
+.no-room { color: var(--accent); font-weight: 700; font-size: 13px; }
+.section-label { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; margin: 4px 0 -4px; }
+@media (max-width: 560px) { .pay-row { grid-template-columns: 1fr 110px auto; } .pay-row .pay-note { grid-column: 1 / -2; } }
 
 .hint { font-size: 13px; background: var(--surface-2); border-radius: 8px; padding: 8px 12px; color: var(--ink-2); }
 .backup { display: grid; gap: 10px; }
@@ -355,6 +369,7 @@ tr.editing td { background: rgba(214, 173, 96, .08); }
           <button class="btn btn-sm" id="ci-next" aria-label="Next day">›</button>
           <button class="btn btn-sm" id="ci-today">Today</button>
           <button class="btn btn-sm" id="ci-print">Print</button>
+          <button class="btn btn-primary btn-sm" id="ci-add" data-perm="checkin">+ Add expected guest</button>
         </div>
       </div>
       <div class="summary summary-3">
@@ -364,8 +379,8 @@ tr.editing td { background: rgba(214, 173, 96, .08); }
       </div>
       <div class="panel table-wrap">
         <table class="table ci-table">
-          <thead><tr><th>Room</th><th>Guest</th><th>Stay</th><th>Phone</th><th>Notes</th><th>Status</th></tr></thead>
-          <tbody id="ci-body"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
+          <thead><tr><th>Room</th><th>Guest</th><th>Stay</th><th>Amount</th><th>Phone</th><th>Notes</th><th>Status</th></tr></thead>
+          <tbody id="ci-body"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -442,6 +457,14 @@ tr.editing td { background: rgba(214, 173, 96, .08); }
       <button class="icon-btn" id="dlg-close" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body" id="dlg-body"></div>
+  </dialog>
+
+  <dialog id="act-dialog" class="dialog" aria-labelledby="act-title">
+    <div class="dialog-head">
+      <div><h2 id="act-title">Check in</h2><span class="muted" id="act-sub"></span></div>
+      <button class="icon-btn" data-close aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body" id="act-body"></div>
   </dialog>
 
   <dialog id="pw-dialog" class="dialog dialog-sm" aria-labelledby="pw-title">
@@ -535,8 +558,9 @@ const LocalBackend = (() => {
     if (method === 'PATCH' && (r = m(/^\/api\/stays\/(\d+)$/))) return mutate('edit_guest', { ...body, id: Number(r[1]) });
     if (method === 'POST' && (r = m(/^\/api\/stays\/(\d+)\/(check-in|check-out|cancel|move)$/))) {
       const action = { 'check-in': 'check_in', 'check-out': 'check_out', cancel: 'cancel', move: 'move' }[r[2]];
-      return mutate(action, { id: Number(r[1]), roomId: body?.roomId });
+      return mutate(action, { id: Number(r[1]), roomId: body?.roomId ?? null, payments: body?.payments || [] });
     }
+    if (method === 'POST' && (r = m(/^\/api\/stays\/(\d+)\/payments$/))) return mutate('add_payment', { ...body, id: Number(r[1]) });
     if (method === 'GET' && path === '/api/history') return call('history', { roomId: q.roomId || '', limit: Number(q.limit) || 50, offset: Number(q.offset) || 0 });
     if (method === 'GET' && path === '/api/users') return call('user_list');
     if (method === 'POST' && path === '/api/users') return mutate('user_create', body);
@@ -601,6 +625,45 @@ const LocalBackend = (() => {
     return dt.toISOString().slice(0, 10);
   }
   function nights(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 864e5); }
+  const CURRENCIES = [['USD', 'USD'], ['EUR', 'EUR'], ['EGP', 'EGP'], ['GBP', 'GBP'], ['CARD', 'Card'], ['OTHER', 'Other']];
+  const curLabel = (c) => (CURRENCIES.find(([k]) => k === c) || [c, c])[1];
+  const fmtNum = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const fmtUsd = (n) => `${fmtNum(n)} USD`;
+  // "200 USD + 5,000 EGP"
+  function paidSummary(payments) {
+    if (!payments || !payments.length) return '';
+    const by = {};
+    for (const p of payments) by[p.currency] = (by[p.currency] || 0) + Number(p.amount);
+    return Object.entries(by).map(([c, v]) => `${fmtNum(v)} ${curLabel(c)}`).join(' + ');
+  }
+  function paymentRowsHtml() {
+    return `
+      <div class="section-label">Amount paid</div>
+      <div class="pay-rows">${payRow()}</div>
+      <div><button type="button" class="btn btn-ghost btn-sm" data-add-pay>+ Add another payment</button></div>`;
+  }
+  function payRow() {
+    return `<div class="pay-row">
+      <input name="payAmount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Amount paid" aria-label="Amount paid">
+      <select name="payCurrency" aria-label="Currency">${CURRENCIES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+      <input name="payNote" class="pay-note" placeholder="Note (optional)" aria-label="Payment note">
+      <button type="button" class="icon-btn" data-remove-pay aria-label="Remove payment">✕</button>
+    </div>`;
+  }
+  function collectPayments(form) {
+    return $$('.pay-row', form).map((r) => ({
+      amount: $('[name=payAmount]', r).value.trim(), currency: $('[name=payCurrency]', r).value, note: $('[name=payNote]', r).value.trim(),
+    })).filter((p) => p.amount !== '');
+  }
+  document.addEventListener('click', (e) => {
+    const add = e.target.closest('[data-add-pay]');
+    if (add) { add.closest('form').querySelector('.pay-rows').insertAdjacentHTML('beforeend', payRow()); return; }
+    const rm = e.target.closest('[data-remove-pay]');
+    if (rm) { const rows = rm.closest('.pay-rows'); if (rows.children.length > 1) rm.closest('.pay-row').remove(); else $$('input', rm.closest('.pay-row')).forEach((i) => { i.value = ''; }); }
+  });
+  // Every stay we've seen, so the check-in window can open without another request.
+  const stayCache = new Map();
+  const remember = (list) => { for (const x of list || []) if (x && x.id) stayCache.set(x.id, x); };
 
   let toastTimer;
   function toast(msg, isError = false) {
@@ -715,6 +778,7 @@ const LocalBackend = (() => {
       try {
         const board = await api('GET', '/api/board');
         state.board = board; state.today = board.today;
+        remember(board.arrivals); remember(board.departures); remember(board.rooms.map((r) => r.currentStay));
         $('#board-error').textContent = '';
         renderBoard();
       } catch (e) {
@@ -739,10 +803,10 @@ const LocalBackend = (() => {
     $('#arr-count').textContent = arrivals.length;
     $('#arrivals').innerHTML = arrivals.length ? arrivals.map((s) => `
       <li>
-        <span class="room-no">${esc(s.room_number)}</span>
+        <span class="room-no">${s.room_number ? esc(s.room_number) : '–'}</span>
         <span class="meta"><b>${esc(s.guest_name)}</b>
-          <small>${s.check_in_date < today ? `<span class="tag-late">Expected ${fmtDate(s.check_in_date)}</span> · ` : ''}until ${fmtDate(s.check_out_date)} · ${s.room_status !== 'available' ? `<span class="tag-late">Room ${esc(STATUS_LABEL[s.room_status].toLowerCase())}</span>` : 'Room ready'}</small></span>
-        ${can('checkin') ? `<button class="btn btn-red btn-sm" data-checkin="${s.id}" ${s.room_status !== 'available' ? `title="Room is not ready yet"` : ''}>Check in</button>` : ''}
+          <small>${s.check_in_date < today ? `<span class="tag-late">Expected ${fmtDate(s.check_in_date)}</span> · ` : ''}until ${fmtDate(s.check_out_date)} · ${!s.room_number ? '<span class="no-room">No room yet</span>' : s.room_status !== 'available' ? `<span class="tag-late">Room ${esc(STATUS_LABEL[s.room_status].toLowerCase())}</span>` : 'Room ready'}${s.amount_usd ? ` · ${fmtUsd(s.amount_usd)}` : ''}</small></span>
+        ${can('checkin') ? `<button class="btn btn-red btn-sm" data-checkin="${s.id}">Check in</button>` : ''}
       </li>`).join('') : '<li class="empty">No arrivals expected today.</li>';
 
     // Today's check-out
@@ -823,13 +887,7 @@ const LocalBackend = (() => {
   // Quick actions in today's lists
   document.addEventListener('click', (e) => {
     const ci = e.target.closest('[data-checkin]');
-    if (ci) {
-      run(ci, async () => {
-        const s = await api('POST', `/api/stays/${ci.dataset.checkin}/check-in`);
-        toast(`${s.guest_name} checked in`);
-        await refreshAll();
-      });
-    }
+    if (ci) openCheckIn(Number(ci.dataset.checkin));
     const co = e.target.closest('[data-checkout]');
     if (co) {
       if (!confirmInline(co, `Check out ${co.dataset.name}?`)) return;
@@ -880,9 +938,9 @@ const LocalBackend = (() => {
       .map((r) => `<option value="${r.id}">Room ${esc(r.number)} · ${esc(r.room_type)}${forReservation ? ` (${STATUS_LABEL[r.status].toLowerCase()})` : ''}</option>`).join('');
   }
 
-  function guestForm(s, { submitLabel, withCheckInChoice, kind }) {
+  function guestForm(s, { submitLabel, withCheckInChoice, kind, roomSelect, defaultDate }) {
     const t = state.today;
-    const inDate = s?.check_in_date || t;
+    const inDate = s?.check_in_date || defaultDate || t;
     const outDate = s?.check_out_date || addDays(inDate, 1);
     return `
       <form class="form" data-form="${kind || (s?.id ? `edit:${s.id}` : 'new')}" novalidate>
@@ -896,6 +954,11 @@ const LocalBackend = (() => {
           <label>Phone (optional) <input name="phone" type="tel" value="${esc(s?.phone)}"></label>
           <label>Notes (optional) <input name="notes" value="${esc(s?.notes)}"></label>
         </div>
+        <div class="row">
+          <label>Reservation amount (USD) <input name="amountUsd" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 250" value="${s?.amount_usd ? esc(s.amount_usd) : ''}"></label>
+          ${roomSelect ? `<label>Room <select name="roomId"><option value="">Assign at check-in</option>${(state.board?.rooms || []).map((r) => `<option value="${r.id}">Room ${esc(r.number)} · ${esc(r.room_type)} (${STATUS_LABEL[r.status].toLowerCase()})</option>`).join('')}</select></label>` : ''}
+        </div>
+        ${withCheckInChoice ? `<details class="pay-block"><summary>Payment received now (optional, for "Check in now")</summary><div class="form" style="margin-top:10px">${paymentRowsHtml()}</div></details>` : ''}
         <p class="form-error" role="alert"></p>
         <div class="actions">
           ${withCheckInChoice
@@ -923,6 +986,7 @@ const LocalBackend = (() => {
     pill.className = `status-pill ${room.status}`;
     pill.textContent = `${STATUS_LABEL[room.status]} · ${room.room_type}`;
 
+    remember(stays);
     const current = stays.find((s) => s.status === 'checked_in');
     const reservations = stays.filter((s) => s.status === 'reserved');
     const blocks = [];
@@ -935,7 +999,15 @@ const LocalBackend = (() => {
             <div class="room-guest">${esc(current.guest_name)}</div>
             <div class="muted">${fmtDate(current.check_in_date)} → ${fmtDate(current.check_out_date)}, ${esc(current.check_out_time)} · ${nights(current.check_in_date, current.check_out_date)} night(s)${current.phone ? ` · ${esc(current.phone)}` : ''}</div>
             ${current.notes ? `<div class="muted">${esc(current.notes)}</div>` : ''}
+            <div style="margin-top:6px">Total: <span class="money">${current.amount_usd ? fmtUsd(current.amount_usd) : '–'}</span> · Paid: <span class="money">${paidSummary(current.payments) || 'nothing yet'}</span></div>
           </div>
+          ${current.payments?.length ? `<ul class="paid-list">${current.payments.map((p) => `<li><span>${fmtNum(p.amount)} ${esc(curLabel(p.currency))}${p.note ? ` · ${esc(p.note)}` : ''}</span><small class="muted">${fmtDateTime(p.created_at)} · ${esc(p.user_name || '')}</small></li>`).join('')}</ul>` : ''}
+          ${can('checkin') || can('checkout') ? `<details><summary>Add a payment</summary>
+            <form class="form" data-form="pay:${current.id}" novalidate style="margin-top:10px">
+              <div class="pay-rows">${payRow()}</div>
+              <p class="form-error" role="alert"></p>
+              <div class="actions"><button class="btn btn-primary btn-sm" type="submit">Save payment</button></div>
+            </form></details>` : ''}
           ${can('checkout') ? `<div class="actions">
             <button class="btn btn-blue big-action" data-act="checkout" data-id="${current.id}">Check out</button>
           </div>` : ''}
@@ -987,7 +1059,7 @@ const LocalBackend = (() => {
           ${reservations.map((s) => `
             <div class="res">
               <div class="res-head">
-                <div><b>${esc(s.guest_name)}</b><div class="muted">${fmtDate(s.check_in_date)} → ${fmtDate(s.check_out_date)}, ${esc(s.check_out_time)}</div></div>
+                <div><b>${esc(s.guest_name)}</b><div class="muted">${fmtDate(s.check_in_date)} → ${fmtDate(s.check_out_date)}, ${esc(s.check_out_time)}${s.amount_usd ? ` · ${fmtUsd(s.amount_usd)}` : ''}</div></div>
                 <div class="actions">
                   ${s.check_in_date <= state.today && room.status === 'available' && can('checkin') ? `<button class="btn btn-red btn-sm" data-act="checkin" data-id="${s.id}">Check in</button>` : ''}
                   ${can('edit_guests') ? `<button class="btn btn-ghost btn-sm" data-act="cancel" data-id="${s.id}">Cancel reservation</button>` : ''}
@@ -1044,7 +1116,7 @@ const LocalBackend = (() => {
       if (!confirmInline(b, 'Check out this guest?')) return;
       run(b, async () => { const s = await api('POST', `/api/stays/${b.dataset.id}/check-out`); await done(`${s.guest_name} checked out. Room sent to cleaning.`); });
     } else if (act === 'checkin') {
-      run(b, async () => { const s = await api('POST', `/api/stays/${b.dataset.id}/check-in`); await done(`${s.guest_name} checked in`); });
+      openCheckIn(Number(b.dataset.id));
     } else if (act === 'cancel') {
       if (!confirmInline(b, 'Cancel this reservation?')) return;
       run(b, async () => { await api('POST', `/api/stays/${b.dataset.id}/cancel`); await done('Reservation cancelled'); });
@@ -1071,11 +1143,16 @@ const LocalBackend = (() => {
       if (kind === 'new' || kind === 'reserve') {
         const checkInNow = kind === 'new' && submitter?.dataset.mode === 'now';
         if (!d.guestName?.trim()) throw Object.assign(new Error('Enter the guest’s full name'), { fields: { guestName: 'Required' } });
-        const s = await api('POST', '/api/stays', { ...d, roomId, checkInNow });
+        const s = await api('POST', '/api/stays', { ...guestBody(d), roomId, checkInNow, payments: checkInNow ? collectPayments(form) : [] });
         toast(checkInNow ? `${s.guest_name} checked in` : `Reservation saved for ${s.guest_name}`);
       } else if (kind.startsWith('edit:')) {
-        const s = await api('PATCH', `/api/stays/${kind.slice(5)}`, d);
+        const s = await api('PATCH', `/api/stays/${kind.slice(5)}`, guestBody(d));
         toast(`Saved ${s.guest_name}`);
+      } else if (kind.startsWith('pay:')) {
+        const [p] = collectPayments(form);
+        if (!p) throw Object.assign(new Error('Enter the amount paid'), { fields: { payAmount: 'Required' } });
+        await api('POST', `/api/stays/${kind.slice(4)}/payments`, p);
+        toast(`Payment saved: ${fmtNum(p.amount)} ${curLabel(p.currency)}`);
       } else if (kind.startsWith('move:')) {
         const s = await api('POST', `/api/stays/${kind.slice(5)}/move`, { roomId: Number(d.roomId) });
         const to = state.board.rooms.find((r) => r.id === s.room_id);
@@ -1084,6 +1161,84 @@ const LocalBackend = (() => {
       }
       await refreshAll();
     }, form);
+  });
+
+  const guestBody = (d) => ({
+    guestName: d.guestName, phone: d.phone, notes: d.notes, checkInDate: d.checkInDate,
+    checkOutDate: d.checkOutDate, checkOutTime: d.checkOutTime, amountUsd: d.amountUsd ?? '',
+  });
+
+  // ---------- Check-in window: assign room, show total, record payments ----------
+  const actDlg = $('#act-dialog');
+  $('[data-close]', actDlg).addEventListener('click', () => actDlg.close());
+  actDlg.addEventListener('click', (e) => { if (e.target === actDlg) actDlg.close(); });
+
+  async function openCheckIn(stayId) {
+    let s = stayCache.get(stayId);
+    if (!state.board) await loadBoard();
+    if (!s) { await loadBoard(); s = stayCache.get(stayId); }
+    if (!s) return toast('Could not find this guest. Refresh the page.', true);
+    const rooms = state.board.rooms;
+    const free = rooms.filter((r) => r.status === 'available' && !(r.arrivalToday && r.arrivalToday.id !== s.id && r.id !== s.room_id));
+    const assigned = rooms.find((r) => r.id === s.room_id);
+    const assignedOk = assigned && assigned.status === 'available';
+    const options = free.map((r) => `<option value="${r.id}" ${r.id === s.room_id ? 'selected' : ''}>Room ${esc(r.number)} · ${esc(r.room_type)}${r.id === s.room_id ? ' (reserved for this guest)' : ''}</option>`).join('');
+    $('#act-title').textContent = `Check in ${s.guest_name}`;
+    $('#act-sub').textContent = `${fmtDate(s.check_in_date)} → ${fmtDate(s.check_out_date)}, ${s.check_out_time} · ${nights(s.check_in_date, s.check_out_date)} night(s)`;
+    $('#act-body').innerHTML = `
+      <form class="form" id="checkin-form" novalidate>
+        <label>Assign room
+          <select name="roomId" required>
+            ${!assignedOk ? '<option value="">Choose a room…</option>' : ''}${options}
+          </select>
+        </label>
+        ${assigned && !assignedOk ? `<p class="ci-late" style="margin:-6px 0 0">Reserved room ${esc(assigned.number)} is ${esc(STATUS_LABEL[assigned.status].toLowerCase())}. Choose another room.</p>` : ''}
+        ${!free.length ? '<p class="form-error">No room is available right now. Mark a room clean first.</p>' : ''}
+        <div class="total-box"><span class="label">Total amount</span><span class="amount">${s.amount_usd ? fmtUsd(s.amount_usd) : '–'}</span></div>
+        ${s.payments?.length ? `<div class="muted">Already paid: <span class="money">${paidSummary(s.payments)}</span></div>` : ''}
+        ${paymentRowsHtml()}
+        <p class="form-error" role="alert"></p>
+        <div class="actions"><button class="btn btn-red big-action" type="submit" ${!free.length ? 'disabled' : ''}>Check in</button>
+          <button class="btn btn-ghost" type="button" data-close-act>Cancel</button></div>
+      </form>`;
+    $('[data-close-act]', actDlg).addEventListener('click', () => actDlg.close());
+    $('#checkin-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = e.currentTarget;
+      run($('button[type=submit]', f), async () => {
+        const roomId = Number(f.elements.roomId.value);
+        if (!roomId) throw Object.assign(new Error('Choose a room for this guest'), { fields: { roomId: 'Choose a room' } });
+        const out = await api('POST', `/api/stays/${s.id}/check-in`, { roomId, payments: collectPayments(f) });
+        const room = rooms.find((r) => r.id === out.room_id);
+        actDlg.close();
+        toast(`${out.guest_name} checked in to room ${room?.number ?? ''}`);
+        await refreshAll();
+      }, f);
+    });
+    if (!actDlg.open) actDlg.showModal();
+  }
+
+  // ---------- Add expected guest (check-in list) ----------
+  $('#ci-add').addEventListener('click', async () => {
+    if (!state.board) await loadBoard();
+    $('#act-title').textContent = 'Add expected guest';
+    $('#act-sub').textContent = 'The guest appears on the check-in list for their arrival date.';
+    $('#act-body').innerHTML = guestForm(null, { kind: 'expected', submitLabel: 'Add to check-in list', roomSelect: true, defaultDate: state.ciDate || state.today });
+    const f = $('form', $('#act-body'));
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const d = formData(f);
+      run($('button[type=submit]', f), async () => {
+        if (!d.guestName?.trim()) throw Object.assign(new Error('Enter the guest’s full name'), { fields: { guestName: 'Required' } });
+        const s = await api('POST', '/api/stays', { ...guestBody(d), roomId: d.roomId ? Number(d.roomId) : null, checkInNow: false });
+        actDlg.close();
+        toast(`${s.guest_name} added to the check-in list`);
+        state.ciDate = s.check_in_date;
+        await refreshAll();
+      }, f);
+    });
+    actDlg.showModal();
+    f.elements.guestName.focus();
   });
 
   // ---------- History ----------
@@ -1119,6 +1274,7 @@ const LocalBackend = (() => {
     try {
       const { date, today, items } = await api('GET', `/api/arrivals?date=${encodeURIComponent(state.ciDate)}`);
       state.today = today;
+      remember(items);
       const waiting = items.filter((s) => s.status === 'reserved');
       const arrived = items.filter((s) => s.status !== 'reserved');
       $('#ci-total').textContent = items.length;
@@ -1132,18 +1288,18 @@ const LocalBackend = (() => {
         let status;
         if (!isWaiting) status = `<span class="ci-done">✓ Arrived</span>`;
         else if (date > today) status = '<span class="muted">Expected</span>';
-        else if (s.room_status !== 'available') status = `<span class="ci-late">Room ${esc(STATUS_LABEL[s.room_status].toLowerCase())}</span>${can('edit_guests') || can('housekeeping') ? ` <button class="btn btn-sm" data-open-room="${s.room_id}">Open room</button>` : ''}`;
         else status = can('checkin') ? `<button class="btn btn-red btn-sm" data-checkin="${s.id}">Check in</button>` : '<span class="muted">Waiting</span>';
         return `<tr class="${isWaiting ? '' : 'arrived'}">
-          <td><span class="ci-room">${esc(s.room_number)}</span><div class="muted" style="font-size:12px">${esc(s.room_type)}</div></td>
+          <td>${s.room_number ? `<span class="ci-room">${esc(s.room_number)}</span><div class="muted" style="font-size:12px">${esc(s.room_type)}${isWaiting && s.room_status !== 'available' ? ` · <span class="ci-late">${esc(STATUS_LABEL[s.room_status].toLowerCase())}</span>` : ''}</div>` : '<span class="no-room">No room yet</span>'}</td>
           <td class="ci-guest"><b>${esc(s.guest_name)}</b>${late ? `<span class="ci-late">Expected ${fmtDate(s.check_in_date)} (late)</span>` : ''}</td>
           <td class="nowrap">${nights(s.check_in_date, s.check_out_date)} night(s)<div class="muted" style="font-size:12.5px">until ${fmtDate(s.check_out_date)}, ${esc(s.check_out_time)}</div></td>
+          <td class="nowrap">${s.amount_usd ? `<span class="money">${fmtUsd(s.amount_usd)}</span>` : '–'}${s.payments?.length ? `<div class="muted" style="font-size:12.5px">Paid ${esc(paidSummary(s.payments))}</div>` : ''}</td>
           <td class="nowrap">${esc(s.phone || '–')}</td>
           <td>${esc(s.notes || '')}</td>
           <td class="nowrap">${status}</td>
         </tr>`;
-      }).join('') : `<tr><td colspan="6" class="muted">No guests expected on this day.</td></tr>`;
-    } catch (e) { if (!e.silent) $('#ci-body').innerHTML = `<tr><td colspan="6" class="form-error">${esc(e.message)}</td></tr>`; }
+      }).join('') : `<tr><td colspan="7" class="muted">No guests expected on this day.</td></tr>`;
+    } catch (e) { if (!e.silent) $('#ci-body').innerHTML = `<tr><td colspan="7" class="form-error">${esc(e.message)}</td></tr>`; }
   }
   $('#ci-date').addEventListener('change', (e) => { if (e.target.value) { state.ciDate = e.target.value; loadCheckinList(); } });
   $('#ci-prev').addEventListener('click', () => { state.ciDate = addDays(state.ciDate || state.today, -1); loadCheckinList(); });

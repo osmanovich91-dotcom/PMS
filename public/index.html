@@ -90,6 +90,7 @@
           <button class="btn btn-sm" id="ci-next" aria-label="Next day">›</button>
           <button class="btn btn-sm" id="ci-today">Today</button>
           <button class="btn btn-sm" id="ci-print">Print</button>
+          <button class="btn btn-primary btn-sm" id="ci-add" data-perm="checkin">+ Add expected guest</button>
         </div>
       </div>
       <div class="summary summary-3">
@@ -99,8 +100,8 @@
       </div>
       <div class="panel table-wrap">
         <table class="table ci-table">
-          <thead><tr><th>Room</th><th>Guest</th><th>Stay</th><th>Phone</th><th>Notes</th><th>Status</th></tr></thead>
-          <tbody id="ci-body"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
+          <thead><tr><th>Room</th><th>Guest</th><th>Stay</th><th>Amount</th><th>Phone</th><th>Notes</th><th>Status</th></tr></thead>
+          <tbody id="ci-body"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -173,6 +174,14 @@
       <button class="icon-btn" id="dlg-close" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body" id="dlg-body"></div>
+  </dialog>
+
+  <dialog id="act-dialog" class="dialog" aria-labelledby="act-title">
+    <div class="dialog-head">
+      <div><h2 id="act-title">Check in</h2><span class="muted" id="act-sub"></span></div>
+      <button class="icon-btn" data-close aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body" id="act-body"></div>
   </dialog>
 
   <dialog id="pw-dialog" class="dialog dialog-sm" aria-labelledby="pw-title">

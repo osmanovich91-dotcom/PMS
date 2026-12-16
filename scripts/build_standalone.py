@@ -109,8 +109,12 @@ def build(backend_file, shared):
     return html
 
 
+import sys
 shared = build('supabase-backend.js', True)
-local = build('local-backend.js', False)
 open(os.path.join(root, 'index.html'), 'w', encoding='utf-8').write(shared)
-open(os.path.join(root, 'standalone', 'Index.html'), 'w', encoding='utf-8').write(local)
-print('index.html', len(shared), '| standalone/Index.html', len(local))
+print('index.html', len(shared))
+# The offline file is frozen at v2 (no payments / room assignment). Rebuild it only on request.
+if '--offline' in sys.argv:
+    local = build('local-backend.js', False)
+    open(os.path.join(root, 'standalone', 'Index.html'), 'w', encoding='utf-8').write(local)
+    print('standalone/Index.html', len(local))
