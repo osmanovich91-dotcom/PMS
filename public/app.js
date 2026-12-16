@@ -9,7 +9,8 @@
   const STATUS_LABEL = { occupied: 'Occupied', available: 'Available', cleaning: 'Cleaning', maintenance: 'Maintenance' };
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  const state = { me: null, today: null, board: null, filter: 'all', openRoomId: null, historyOffset: 0 };
+  const state = { me: null, today: null, board: null, filter: 'all', openRoomId: null, historyOffset: 0, permLabels: {}, ciDate: null, editingUserId: null };
+  const can = (p) => !!state.me && (state.me.role === 'admin' || (state.me.permissions || []).includes(p));
 
   // ---------- Helpers ----------
   function fmtDate(iso) {
@@ -97,12 +98,13 @@
     setTimeout(() => $('#login-form').elements.username.focus(), 0);
   }
   async function showApp() {
-    const { user, today } = await api('GET', '/api/me');
-    state.me = user; state.today = today;
+    const { user, today, permissions } = await api('GET', '/api/me');
+    state.me = user; state.today = today; state.permLabels = permissions || {};
     $('#login-view').hidden = true;
     $('#app-view').hidden = false;
     $('#who').innerHTML = `<b>${esc(user.fullName)}</b> · ${user.role === 'admin' ? 'Admin' : 'Reception'}`;
     $$('[data-admin]').forEach((n) => { n.hidden = user.role !== 'admin'; });
+    $$('[data-perm]').forEach((n) => { n.hidden = !can(n.dataset.perm); });
     switchTab('rooms');
     startLive();
   }
@@ -133,6 +135,7 @@
     $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     $$('.page').forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
     if (name === 'rooms') loadBoard();
+    if (name === 'checkin') loadCheckinList();
     if (name === 'history') { state.historyOffset = 0; loadHistory(); }
     if (name === 'staff') loadStaff();
   }
@@ -173,7 +176,7 @@
         <span class="room-no">${esc(s.room_number)}</span>
         <span class="meta"><b>${esc(s.guest_name)}</b>
           <small>${s.check_in_date < today ? `<span class="tag-late">Expected ${fmtDate(s.check_in_date)}</span> · ` : ''}until ${fmtDate(s.check_out_date)} · ${s.room_status !== 'available' ? `<span class="tag-late">Room ${esc(STATUS_LABEL[s.room_status].toLowerCase())}</span>` : 'Room ready'}</small></span>
-        <button class="btn btn-red btn-sm" data-checkin="${s.id}" ${s.room_status !== 'available' ? `title="Room is not ready yet"` : ''}>Check in</button>
+        ${can('checkin') ? `<button class="btn btn-red btn-sm" data-checkin="${s.id}" ${s.room_status !== 'available' ? `title="Room is not ready yet"` : ''}>Check in</button>` : ''}
       </li>`).join('') : '<li class="empty">No arrivals expected today.</li>';
 
     // Today's check-out
@@ -183,7 +186,7 @@
         <span class="room-no">${esc(s.room_number)}</span>
         <span class="meta"><b>${esc(s.guest_name)}</b>
           <small>${s.check_out_date < today ? `<span class="tag-late">Overdue since ${fmtDate(s.check_out_date)}</span> · ` : ''}Check-out ${esc(s.check_out_time)}</small></span>
-        <button class="btn btn-blue btn-sm" data-checkout="${s.id}" data-name="${esc(s.guest_name)}" data-room="${esc(s.room_number)}">Check out</button>
+        ${can('checkout') ? `<button class="btn btn-blue btn-sm" data-checkout="${s.id}" data-name="${esc(s.guest_name)}" data-room="${esc(s.room_number)}">Check out</button>` : ''}
       </li>`).join('') : '<li class="empty">No departures today.</li>';
 
     // Room cards
@@ -284,6 +287,7 @@
   }
 
   async function refreshAll() {
+    if (!$('#tab-checkin').hidden) await loadCheckinList();
     await loadBoard();
     if (state.openRoomId && $('#room-dialog').open) await openRoom(state.openRoomId, true);
   }
@@ -366,18 +370,18 @@
             <div class="muted">${fmtDate(current.check_in_date)} → ${fmtDate(current.check_out_date)}, ${esc(current.check_out_time)} · ${nights(current.check_in_date, current.check_out_date)} night(s)${current.phone ? ` · ${esc(current.phone)}` : ''}</div>
             ${current.notes ? `<div class="muted">${esc(current.notes)}</div>` : ''}
           </div>
-          <div class="actions">
+          ${can('checkout') ? `<div class="actions">
             <button class="btn btn-blue big-action" data-act="checkout" data-id="${current.id}">Check out</button>
-          </div>
+          </div>` : ''}
         </div>
-        <div class="block">
+        ${can('edit_guests') ? `<div class="block">
           <h3>Edit guest information</h3>
           ${guestForm(current, { submitLabel: 'Save changes' })}
         </div>
         <div class="block">
           <h3>Change room</h3>
           ${moveForm(current, false)}
-        </div>`);
+        </div>` : ''}`);
     }
 
     if (room.status === 'cleaning') {
@@ -385,7 +389,7 @@
         <div class="block">
           <h3>Housekeeping</h3>
           <div class="callout">This room is waiting for cleaning.</div>
-          <div class="actions"><button class="btn btn-green big-action" data-act="mark_clean">Mark as clean</button></div>
+          ${can('housekeeping') ? `<div class="actions"><button class="btn btn-green big-action" data-act="mark_clean">Mark as clean</button></div>` : ''}
         </div>`);
     }
 
@@ -394,14 +398,14 @@
         <div class="block">
           <h3>Maintenance</h3>
           <div class="callout">Not available${room.status_note ? `: ${esc(room.status_note)}` : '.'}</div>
-          <div class="actions">
+          ${can('maintenance') ? `<div class="actions">
             <button class="btn btn-green big-action" data-act="end_maintenance" data-next="available">Done, room is clean and available</button>
             <button class="btn" data-act="end_maintenance" data-next="cleaning">Done, needs cleaning</button>
-          </div>
+          </div>` : ''}
         </div>`);
     }
 
-    if (room.status === 'available') {
+    if (room.status === 'available' && can('checkin')) {
       blocks.push(`
         <div class="block">
           <h3>Add new guest</h3>
@@ -419,25 +423,25 @@
               <div class="res-head">
                 <div><b>${esc(s.guest_name)}</b><div class="muted">${fmtDate(s.check_in_date)} → ${fmtDate(s.check_out_date)}, ${esc(s.check_out_time)}</div></div>
                 <div class="actions">
-                  ${s.check_in_date <= state.today && room.status === 'available' ? `<button class="btn btn-red btn-sm" data-act="checkin" data-id="${s.id}">Check in</button>` : ''}
-                  <button class="btn btn-ghost btn-sm" data-act="cancel" data-id="${s.id}">Cancel reservation</button>
+                  ${s.check_in_date <= state.today && room.status === 'available' && can('checkin') ? `<button class="btn btn-red btn-sm" data-act="checkin" data-id="${s.id}">Check in</button>` : ''}
+                  ${can('edit_guests') ? `<button class="btn btn-ghost btn-sm" data-act="cancel" data-id="${s.id}">Cancel reservation</button>` : ''}
                 </div>
               </div>
-              <details><summary>Edit or change room</summary>
+              ${can('edit_guests') ? `<details><summary>Edit or change room</summary>
                 <div class="block" style="margin-top:10px">${guestForm(s, { submitLabel: 'Save changes' })}${moveForm(s, true)}</div>
-              </details>
+              </details>` : ''}
             </div>`).join('')}
         </div>`);
     }
 
-    if (room.status !== 'available' && room.status !== 'occupied') {
+    if (room.status !== 'available' && room.status !== 'occupied' && can('checkin')) {
       // still allow future reservations on a room being cleaned / repaired
       blocks.push(`
         <details class="block"><summary>Add a reservation for later</summary>
           <div style="margin-top:10px">${guestForm(null, { submitLabel: 'Save reservation', kind: 'reserve' })}</div>
         </details>`);
     }
-    if (room.status === 'occupied') {
+    if (room.status === 'occupied' && can('checkin')) {
       blocks.push(`
         <details class="block"><summary>Add a reservation for a later date</summary>
           <div style="margin-top:10px">${guestForm({ check_in_date: current ? current.check_out_date : state.today }, { submitLabel: 'Save reservation', kind: 'reserve' })}</div>
@@ -446,14 +450,14 @@
 
     // Room status controls
     const statusBtns = [];
-    if (room.status === 'available') statusBtns.push(`<button class="btn btn-sm" data-act="needs_cleaning">Send to cleaning</button>`);
-    if (room.status === 'available' || room.status === 'cleaning') {
+    if (room.status === 'available' && can('housekeeping')) statusBtns.push(`<button class="btn btn-sm" data-act="needs_cleaning">Send to cleaning</button>`);
+    if ((room.status === 'available' || room.status === 'cleaning') && can('maintenance')) {
       statusBtns.push(`<span style="display:flex;gap:8px;flex:1;min-width:240px"><input id="maint-note" placeholder="Reason (optional), e.g. AC repair"><button class="btn btn-grey btn-sm" data-act="start_maintenance">Set maintenance</button></span>`);
     }
     if (statusBtns.length) blocks.push(`<div class="block"><h3>Room status</h3><div class="actions">${statusBtns.join('')}</div></div>`);
 
     // History
-    blocks.push(`
+    if (can('history')) blocks.push(`
       <div class="block">
         <h3>Recent history</h3>
         ${history.length ? `<ul class="timeline">${history.map((h) => `<li><span>${esc(h.details)}</span><small>${fmtDateTime(h.created_at)} · ${esc(h.user_name || 'system')}</small></li>`).join('')}</ul>` : '<p class="muted">No activity yet.</p>'}
@@ -541,48 +545,164 @@
   $('#history-room').addEventListener('change', () => { state.historyOffset = 0; loadHistory(); });
   $('#history-more').addEventListener('click', () => loadHistory(true));
 
+  // ---------- Check-in list ----------
+  async function loadCheckinList() {
+    const input = $('#ci-date');
+    if (!state.ciDate) state.ciDate = state.today;
+    input.value = state.ciDate;
+    try {
+      const { date, today, items } = await api('GET', `/api/arrivals?date=${encodeURIComponent(state.ciDate)}`);
+      state.today = today;
+      const waiting = items.filter((s) => s.status === 'reserved');
+      const arrived = items.filter((s) => s.status !== 'reserved');
+      $('#ci-total').textContent = items.length;
+      $('#ci-waiting').textContent = waiting.length;
+      $('#ci-arrived').textContent = arrived.length;
+      const d = new Date(date + 'T12:00:00');
+      $('#ci-sub').textContent = `${date === today ? 'Today, ' : ''}${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`;
+      $('#ci-body').innerHTML = items.length ? items.map((s) => {
+        const isWaiting = s.status === 'reserved';
+        const late = isWaiting && s.check_in_date < date;
+        let status;
+        if (!isWaiting) status = `<span class="ci-done">✓ Arrived</span>`;
+        else if (date > today) status = '<span class="muted">Expected</span>';
+        else if (s.room_status !== 'available') status = `<span class="ci-late">Room ${esc(STATUS_LABEL[s.room_status].toLowerCase())}</span>${can('edit_guests') || can('housekeeping') ? ` <button class="btn btn-sm" data-open-room="${s.room_id}">Open room</button>` : ''}`;
+        else status = can('checkin') ? `<button class="btn btn-red btn-sm" data-checkin="${s.id}">Check in</button>` : '<span class="muted">Waiting</span>';
+        return `<tr class="${isWaiting ? '' : 'arrived'}">
+          <td><span class="ci-room">${esc(s.room_number)}</span><div class="muted" style="font-size:12px">${esc(s.room_type)}</div></td>
+          <td class="ci-guest"><b>${esc(s.guest_name)}</b>${late ? `<span class="ci-late">Expected ${fmtDate(s.check_in_date)} (late)</span>` : ''}</td>
+          <td class="nowrap">${nights(s.check_in_date, s.check_out_date)} night(s)<div class="muted" style="font-size:12.5px">until ${fmtDate(s.check_out_date)}, ${esc(s.check_out_time)}</div></td>
+          <td class="nowrap">${esc(s.phone || '–')}</td>
+          <td>${esc(s.notes || '')}</td>
+          <td class="nowrap">${status}</td>
+        </tr>`;
+      }).join('') : `<tr><td colspan="6" class="muted">No guests expected on this day.</td></tr>`;
+    } catch (e) { if (!e.silent) $('#ci-body').innerHTML = `<tr><td colspan="6" class="form-error">${esc(e.message)}</td></tr>`; }
+  }
+  $('#ci-date').addEventListener('change', (e) => { if (e.target.value) { state.ciDate = e.target.value; loadCheckinList(); } });
+  $('#ci-prev').addEventListener('click', () => { state.ciDate = addDays(state.ciDate || state.today, -1); loadCheckinList(); });
+  $('#ci-next').addEventListener('click', () => { state.ciDate = addDays(state.ciDate || state.today, 1); loadCheckinList(); });
+  $('#ci-today').addEventListener('click', () => { state.ciDate = state.today; loadCheckinList(); });
+  $('#ci-print').addEventListener('click', () => window.print());
+  $('#ci-body').addEventListener('click', (e) => { const b = e.target.closest('[data-open-room]'); if (b) openRoom(Number(b.dataset.openRoom)); });
+
   // ---------- Staff ----------
+  let staffCache = [];
   async function loadStaff() {
     const tb = $('#staff-body');
     try {
-      const users = await api('GET', '/api/users');
-      tb.innerHTML = users.map((u) => `
-        <tr>
-          <td>${esc(u.fullName)}</td><td>${esc(u.username)}</td>
+      if (!state.permLabels || !Object.keys(state.permLabels).length) state.permLabels = (await api('GET', '/api/me')).permissions || {};
+      staffCache = await api('GET', '/api/users');
+      tb.innerHTML = staffCache.map((u) => `
+        <tr class="${u.id === state.editingUserId ? 'editing' : ''}">
+          <td><b>${esc(u.fullName)}</b>${u.title ? `<div class="muted" style="font-size:12.5px">${esc(u.title)}</div>` : ''}</td>
+          <td>${esc(u.username)}</td>
           <td><span class="badge ${u.role === 'admin' ? 'admin' : ''}">${u.role === 'admin' ? 'Admin' : 'Reception'}</span></td>
+          <td>${u.role === 'admin' ? '<span class="muted">Everything</span>' : `<div class="perm-chips">${u.permissions.length ? u.permissions.map((p) => `<span class="badge">${esc(shortPerm(p))}</span>`).join('') : '<span class="muted">View only</span>'}</div>`}</td>
           <td>${u.active ? 'Active' : '<span class="badge off">Disabled</span>'}</td>
-          <td class="nowrap"><div class="actions">
-            <button class="btn btn-sm btn-ghost" data-user="${u.id}" data-uact="role" data-role="${u.role === 'admin' ? 'reception' : 'admin'}">Make ${u.role === 'admin' ? 'reception' : 'admin'}</button>
-            <button class="btn btn-sm btn-ghost" data-user="${u.id}" data-uact="active" data-active="${!u.active}">${u.active ? 'Disable' : 'Enable'}</button>
-            <button class="btn btn-sm btn-ghost" data-user="${u.id}" data-uact="password">Reset password</button>
-          </div></td>
-        </tr>
-        <tr hidden data-pw-row="${u.id}"><td colspan="5">
-          <form class="actions" data-pw="${u.id}" novalidate><input name="password" type="password" placeholder="New password (min 6)" autocomplete="new-password" style="max-width:260px"><button class="btn btn-sm btn-primary">Set password</button></form>
-        </td></tr>`).join('');
-    } catch (e) { if (!e.silent) tb.innerHTML = `<tr><td colspan="5" class="form-error">${esc(e.message)}</td></tr>`; }
+          <td class="nowrap"><button class="btn btn-sm" data-edit-user="${u.id}">Edit</button></td>
+        </tr>`).join('');
+      renderPermBoxes();
+      if (!state.editingUserId) resetStaffForm();
+    } catch (e) { if (!e.silent) tb.innerHTML = `<tr><td colspan="6" class="form-error">${esc(e.message)}</td></tr>`; }
   }
-  $('#staff-body').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-uact]');
-    if (!b) return;
-    const id = b.dataset.user;
-    if (b.dataset.uact === 'password') { const row = $(`[data-pw-row="${id}"]`); row.hidden = !row.hidden; return; }
-    const body = b.dataset.uact === 'role' ? { role: b.dataset.role } : { active: b.dataset.active === 'true' };
-    run(b, async () => { await api('PATCH', `/api/users/${id}`, body); toast('Account updated'); await loadStaff(); });
-  });
-  $('#staff-body').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const f = e.target;
-    run($('button', f), async () => { await api('PATCH', `/api/users/${f.dataset.pw}`, { password: f.elements.password.value }); toast('Password changed'); f.reset(); f.closest('tr').hidden = true; });
+  const SHORT = { checkin: 'Check-in', checkout: 'Check-out', edit_guests: 'Edit guests', housekeeping: 'Housekeeping', maintenance: 'Maintenance', history: 'History' };
+  const shortPerm = (p) => SHORT[p] || p;
+
+  function renderPermBoxes(selected) {
+    const list = $('#staff-perms-list');
+    const keys = Object.keys(state.permLabels);
+    const sel = new Set(selected || [...list.querySelectorAll('input:checked')].map((i) => i.value).concat(list.children.length ? [] : keys));
+    list.innerHTML = keys.map((k) => `<label class="check"><input type="checkbox" name="perm" value="${k}" ${sel.has(k) ? 'checked' : ''}> ${esc(state.permLabels[k])}</label>`).join('');
+    syncRoleUI();
+  }
+  function syncRoleUI() {
+    const f = $('#staff-form');
+    const isAdmin = f.elements.role.value === 'admin';
+    $('#staff-perms').disabled = isAdmin;
+    $('.perms-admin-note', f).hidden = !isAdmin;
+    if (isAdmin) $$('#staff-perms-list input').forEach((i) => { i.checked = true; });
+  }
+  $('#staff-form').elements.role.addEventListener('change', syncRoleUI);
+
+  function resetStaffForm() {
+    const f = $('#staff-form');
+    state.editingUserId = null;
+    f.reset(); clearErrors(f);
+    f.elements.id.value = '';
+    $('#staff-form-title').textContent = 'Add employee';
+    $('#staff-pw-label').textContent = 'Password';
+    $('#staff-submit').textContent = 'Create account';
+    $('#staff-cancel').hidden = true; $('#staff-delete').hidden = true; $('#staff-active-wrap').hidden = true;
+    renderPermBoxes(Object.keys(state.permLabels));
+    $$('#staff-body tr').forEach((r) => r.classList.remove('editing'));
+  }
+  function editStaff(id) {
+    const u = staffCache.find((x) => x.id === id);
+    if (!u) return;
+    const f = $('#staff-form');
+    clearErrors(f);
+    state.editingUserId = id;
+    f.elements.id.value = id;
+    f.elements.fullName.value = u.fullName;
+    f.elements.title.value = u.title || '';
+    f.elements.username.value = u.username;
+    f.elements.password.value = '';
+    f.elements.role.value = u.role;
+    f.elements.active.checked = u.active;
+    $('#staff-form-title').textContent = `Edit ${u.fullName}`;
+    $('#staff-pw-label').textContent = 'New password (leave empty to keep)';
+    $('#staff-submit').textContent = 'Save changes';
+    $('#staff-cancel').hidden = false;
+    const self = u.id === state.me.id;
+    $('#staff-delete').hidden = self;
+    $('#staff-active-wrap').hidden = self;
+    renderPermBoxes(u.permissions);
+    $$('#staff-body tr').forEach((r) => r.classList.toggle('editing', r.querySelector(`[data-edit-user="${id}"]`) !== null));
+    f.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    f.elements.fullName.focus();
+  }
+  $('#staff-body').addEventListener('click', (e) => { const b = e.target.closest('[data-edit-user]'); if (b) editStaff(Number(b.dataset.editUser)); });
+  $('#staff-new').addEventListener('click', () => { resetStaffForm(); $('#staff-form').elements.fullName.focus(); });
+  $('#staff-cancel').addEventListener('click', resetStaffForm);
+  $('#staff-delete').addEventListener('click', (e) => {
+    const b = e.currentTarget;
+    const u = staffCache.find((x) => x.id === state.editingUserId);
+    if (!u || !confirmInline(b, `Remove ${u.fullName}?`)) return;
+    run(b, async () => { await api('DELETE', `/api/users/${u.id}`); toast(`${u.fullName} removed`); state.editingUserId = null; await loadStaff(); });
   });
   $('#staff-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const f = e.currentTarget;
-    run($('button[type=submit]', f), async () => {
-      const u = await api('POST', '/api/users', formData(f));
-      toast(`Account created for ${u.fullName}`);
-      f.reset();
+    const d = {
+      fullName: f.elements.fullName.value, title: f.elements.title.value, username: f.elements.username.value,
+      password: f.elements.password.value, role: f.elements.role.value,
+      permissions: $$('#staff-perms-list input:checked').map((i) => i.value),
+    };
+    run($('#staff-submit'), async () => {
+      if (state.editingUserId) {
+        const u = await api('PATCH', `/api/users/${state.editingUserId}`, { ...d, active: $('#staff-active-wrap').hidden ? undefined : f.elements.active.checked });
+        toast(`Saved ${u.fullName}`);
+        if (u.id === state.me.id) { state.me = { ...state.me, ...u }; $('#who').innerHTML = `<b>${esc(u.fullName)}</b> · Admin`; }
+      } else {
+        const u = await api('POST', '/api/users', d);
+        toast(`Account created for ${u.fullName}`);
+      }
+      state.editingUserId = null;
       await loadStaff();
+    }, f);
+  });
+
+  // ---------- My password ----------
+  const pwDlg = $('#pw-dialog');
+  $('#my-password').addEventListener('click', () => { $('#pw-form').reset(); clearErrors($('#pw-form')); pwDlg.showModal(); });
+  $('[data-close]', pwDlg).addEventListener('click', () => pwDlg.close());
+  $('#pw-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    run($('button[type=submit]', f), async () => {
+      await api('POST', '/api/me/password', formData(f));
+      pwDlg.close(); toast('Password changed');
     }, f);
   });
 
@@ -595,6 +715,7 @@
     es.onerror = () => $('#live').classList.remove('on');
     es.addEventListener('change', () => {
       if (!$('#tab-rooms').hidden) loadBoard();
+      if (!$('#tab-checkin').hidden) loadCheckinList();
       // Refresh the open room only if nobody is typing in it.
       const typing = dlg.open && dlg.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
       if (dlg.open && state.openRoomId && !typing) openRoom(state.openRoomId, true);

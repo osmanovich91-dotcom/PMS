@@ -5,6 +5,19 @@ const LocalBackend = (() => {
   const SESSION_KEY = 'hotelDesk.session';
   const ROOM_NUMBERS = [...Array.from({ length: 10 }, (_, i) => String(101 + i)), ...Array.from({ length: 10 }, (_, i) => String(201 + i))];
 
+  const PERMISSIONS = {
+    checkin: 'Add guests & check in',
+    checkout: 'Check guests out',
+    edit_guests: 'Edit guests, change rooms, cancel reservations',
+    housekeeping: 'Mark rooms clean / send to cleaning',
+    maintenance: 'Set and finish maintenance',
+    history: 'View room history',
+  };
+  const PERM_KEYS = Object.keys(PERMISSIONS);
+  const permsOf = (u) => (!u ? [] : u.role === 'admin' ? PERM_KEYS : (u.permissions || PERM_KEYS).filter((p) => PERM_KEYS.includes(p)));
+  const can = (u, p) => permsOf(u).includes(p);
+  function requirePerm(u, p) { if (!can(u, p)) throw new AppError(403, `Your account is not allowed to: ${PERMISSIONS[p].toLowerCase()}. Ask the admin.`); }
+
   class AppError extends Error { constructor(status, message, fields) { super(message); this.status = status; this.fields = fields; } }
 
   const nowSql = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
@@ -70,7 +83,8 @@ const LocalBackend = (() => {
     const snapshot = JSON.stringify(db);
     try { const out = fn(); save(); return copy(out); } catch (e) { db = JSON.parse(snapshot); throw e; }
   }
-  const publicUser = (u) => u && { id: u.id, username: u.username, fullName: u.full_name, role: u.role, active: !!u.active, createdAt: u.created_at };
+  const publicUser = (u) => u && { id: u.id, username: u.username, fullName: u.full_name, title: u.title || '', role: u.role, active: !!u.active, createdAt: u.created_at, permissions: permsOf(u) };
+  const liveUsers = () => db.users.filter((u) => !u.deleted);
 
   // ---------- Reads ----------
   function board() {
@@ -108,15 +122,26 @@ const LocalBackend = (() => {
     });
     return copy({ items, total: list.length, limit, offset });
   }
-  function roomDetail(id) {
+  function roomDetail(id, user) {
     load();
     const room = getRoom(id);
     const stays = db.stays.filter((s) => s.room_id === room.id && open(s)).sort((a, b) => (a.check_in_date < b.check_in_date ? -1 : 1));
-    return copy({ room, stays, history: history({ roomId: room.id, limit: 20 }).items });
+    return copy({ room, stays, history: can(user, 'history') ? history({ roomId: room.id, limit: 20 }).items : [] });
+  }
+  function arrivalsFor(date) {
+    load();
+    const t = today();
+    if (!isDate(date)) date = t;
+    const items = db.stays.filter((s) => (s.status === 'reserved' && (s.check_in_date === date || (date === t && s.check_in_date < date)))
+      || ((s.status === 'checked_in' || s.status === 'checked_out') && s.check_in_date === date && s.checked_in_at))
+      .map((s) => { const r = db.rooms.find((x) => x.id === s.room_id); return { ...s, room_number: r.number, room_type: r.room_type, room_status: r.status }; })
+      .sort((a, b) => ((a.status === 'reserved' ? 0 : 1) - (b.status === 'reserved' ? 0 : 1)) || (a.room_number < b.room_number ? -1 : 1));
+    return copy({ date, today: t, items });
   }
 
   // ---------- Guest operations ----------
   function addGuest(user, b = {}) {
+    requirePerm(user, 'checkin');
     const f = {};
     const guestName = validName(b.guestName, f);
     if (!isDate(b.checkInDate)) f.checkInDate = 'Use a valid date';
@@ -145,6 +170,7 @@ const LocalBackend = (() => {
     });
   }
   function checkIn(user, id) {
+    requirePerm(user, 'checkin');
     return mutate(() => {
       const s = getStay(id);
       if (s.status !== 'reserved') throw new AppError(409, 'This guest is not waiting to check in');
@@ -160,6 +186,7 @@ const LocalBackend = (() => {
     });
   }
   function checkOut(user, id) {
+    requirePerm(user, 'checkout');
     return mutate(() => {
       const s = getStay(id);
       if (s.status !== 'checked_in') throw new AppError(409, 'This guest is not checked in');
@@ -171,6 +198,7 @@ const LocalBackend = (() => {
     });
   }
   function cancel(user, id) {
+    requirePerm(user, 'edit_guests');
     return mutate(() => {
       const s = getStay(id);
       if (s.status !== 'reserved') throw new AppError(409, 'Only reservations that have not checked in can be cancelled');
@@ -180,6 +208,7 @@ const LocalBackend = (() => {
     });
   }
   function editGuest(user, id, b = {}) {
+    requirePerm(user, 'edit_guests');
     const f = {};
     if (b.guestName !== undefined) validName(b.guestName, f);
     if (b.checkInDate !== undefined && !isDate(b.checkInDate)) f.checkInDate = 'Use a valid date';
@@ -210,6 +239,7 @@ const LocalBackend = (() => {
     });
   }
   function move(user, id, newRoomId) {
+    requirePerm(user, 'edit_guests');
     return mutate(() => {
       const s = getStay(id);
       if (!open(s)) throw new AppError(409, 'This stay is closed');
@@ -232,6 +262,8 @@ const LocalBackend = (() => {
     });
   }
   function roomAction(user, id, b = {}) {
+    if (!['mark_clean', 'needs_cleaning', 'start_maintenance', 'end_maintenance'].includes(b.action)) throw new AppError(400, 'Unknown action');
+    requirePerm(user, b.action.includes('maintenance') ? 'maintenance' : 'housekeeping');
     return mutate(() => {
       const room = getRoom(id);
       switch (b.action) {
@@ -259,51 +291,88 @@ const LocalBackend = (() => {
   }
 
   // ---------- Staff ----------
+  const validUsername = (v, f) => { const u = String(v ?? '').trim(); if (!/^[a-zA-Z0-9._-]{3,30}$/.test(u)) f.username = '3–30 letters, numbers, . _ -'; return u; };
+  const validPerms = (p) => { if (!Array.isArray(p) || p.some((x) => !PERM_KEYS.includes(x))) throw new AppError(400, 'Invalid permissions'); return [...new Set(p)].sort(); };
+  const activeAdmins = () => liveUsers().filter((x) => x.role === 'admin' && x.active).length;
+  const getUser = (id) => { const u = liveUsers().find((x) => x.id === Number(id)); if (!u) throw new AppError(404, 'User not found'); return u; };
+
   async function createUser(admin, b = {}) {
     const f = {};
-    const username = String(b.username || '').trim();
-    if (!/^[a-zA-Z0-9._-]{3,30}$/.test(username)) f.username = '3–30 letters, numbers, . _ -';
+    const username = validUsername(b.username, f);
     const fullName = validName(b.fullName, f, 'fullName');
     if (String(b.password || '').length < 6) f.password = 'At least 6 characters';
     if (!['admin', 'reception'].includes(b.role)) f.role = 'Choose a role';
     check(f);
+    const permissions = b.permissions ? validPerms(b.permissions) : PERM_KEYS;
     load();
     if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) throw new AppError(409, 'That username is taken', { username: 'Already taken' });
     const salt = newSalt(); const password_hash = await hash(b.password, salt);
     return publicUser(mutate(() => {
-      const u = { id: ++db.seq.users, username, full_name: fullName, salt, password_hash, role: b.role, active: 1, created_at: nowSql() };
+      const u = { id: ++db.seq.users, username, full_name: fullName, title: String(b.title || '').trim().slice(0, 60), salt, password_hash, role: b.role, permissions, active: 1, deleted: 0, created_at: nowSql() };
       db.users.push(u);
       log(admin, null, null, 'user_create', `Created ${u.role} account "${username}" (${fullName})`);
       return u;
     }));
   }
   async function updateUser(admin, id, b = {}) {
-    if (b.password !== undefined && String(b.password).length < 6) throw new AppError(400, 'Password must be at least 6 characters', { password: 'At least 6 characters' });
-    const newHash = b.password !== undefined ? await (async () => { const salt = newSalt(); return { salt, h: await hash(b.password, salt) }; })() : null;
+    const f = {};
+    const username = b.username !== undefined ? validUsername(b.username, f) : undefined;
+    const fullName = b.fullName !== undefined ? validName(b.fullName, f, 'fullName') : undefined;
+    if (b.password && String(b.password).length < 6) f.password = 'At least 6 characters';
+    check(f);
+    const permissions = b.permissions !== undefined ? validPerms(b.permissions) : undefined;
+    const newHash = b.password ? await (async () => { const salt = newSalt(); return { salt, h: await hash(b.password, salt) }; })() : null;
     return publicUser(mutate(() => {
-      const u = db.users.find((x) => x.id === Number(id));
-      if (!u) throw new AppError(404, 'User not found');
+      const u = getUser(id);
       const demoting = (b.role && b.role !== 'admin') || b.active === false;
-      if (u.role === 'admin' && demoting && db.users.filter((x) => x.role === 'admin' && x.active).length <= 1) throw new AppError(409, 'There must be at least one active admin');
-      if (u.id === admin.id && b.active === false) throw new AppError(409, 'You cannot deactivate your own account');
+      if (u.role === 'admin' && u.active && demoting && activeAdmins() <= 1) throw new AppError(409, 'There must be at least one active admin');
+      if (u.id === admin.id && b.active === false) throw new AppError(409, 'You cannot disable your own account');
+      if (u.id === admin.id && b.role && b.role !== 'admin') throw new AppError(409, 'You cannot remove your own admin role');
       const changes = [];
-      if (b.role && b.role !== u.role) { u.role = b.role; changes.push(`role → ${b.role}`); }
-      if (b.active !== undefined && b.active !== !!u.active) { u.active = b.active ? 1 : 0; changes.push(b.active ? 'activated' : 'deactivated'); }
+      if (username && username.toLowerCase() !== u.username.toLowerCase()) {
+        if (db.users.some((x) => x.id !== u.id && x.username.toLowerCase() === username.toLowerCase())) throw new AppError(409, 'That username is taken', { username: 'Already taken' });
+        u.username = username; changes.push(`username → ${username}`);
+      }
+      if (fullName && fullName !== u.full_name) { u.full_name = fullName; changes.push(`name → ${fullName}`); }
+      if (b.title !== undefined) { const t = String(b.title).trim().slice(0, 60); if (t !== (u.title || '')) { u.title = t; changes.push(`job title → ${t || '-'}`); } }
+      if (b.role && ['admin', 'reception'].includes(b.role) && b.role !== u.role) { u.role = b.role; changes.push(`role → ${b.role}`); }
+      if (permissions && JSON.stringify(permissions) !== JSON.stringify([...(u.permissions || PERM_KEYS)].sort())) { u.permissions = permissions; changes.push('permissions updated'); }
+      if (b.active !== undefined && b.active !== !!u.active) { u.active = b.active ? 1 : 0; changes.push(b.active ? 'enabled' : 'disabled'); }
       if (newHash) { u.salt = newHash.salt; u.password_hash = newHash.h; changes.push('password reset'); }
       if (changes.length) log(admin, null, null, 'user_update', `Account "${u.username}": ${changes.join(', ')}`);
       return u;
     }));
+  }
+  function deleteUser(admin, id) {
+    return mutate(() => {
+      const u = getUser(id);
+      if (u.id === admin.id) throw new AppError(409, 'You cannot remove your own account');
+      if (u.role === 'admin' && u.active && activeAdmins() <= 1) throw new AppError(409, 'There must be at least one active admin');
+      log(admin, null, null, 'user_delete', `Removed account "${u.username}" (${u.full_name})`);
+      u.deleted = 1; u.active = 0; u.username = `${u.username}#deleted-${u.id}`;
+      return { ok: true };
+    });
+  }
+  async function changeOwnPassword(user, b = {}) {
+    if ((await hash(String(b.currentPassword || ''), user.salt)) !== user.password_hash) throw new AppError(400, 'Current password is wrong', { currentPassword: 'Wrong password' });
+    if (String(b.newPassword || '').length < 6) throw new AppError(400, 'New password must be at least 6 characters', { newPassword: 'At least 6 characters' });
+    const salt = newSalt(); const h = await hash(b.newPassword, salt);
+    return mutate(() => {
+      const u = getUser(user.id); u.salt = salt; u.password_hash = h;
+      log(u, null, null, 'user_update', `${u.full_name} changed their own password`);
+      return { ok: true };
+    });
   }
 
   // ---------- Session ----------
   function currentUser() {
     load();
     const id = Number(localStorage.getItem(SESSION_KEY));
-    return db.users.find((u) => u.id === id && u.active) || null;
+    return db.users.find((u) => u.id === id && u.active && !u.deleted) || null;
   }
   async function login(b = {}) {
     load();
-    const u = db.users.find((x) => x.username.toLowerCase() === String(b.username || '').trim().toLowerCase() && x.active);
+    const u = db.users.find((x) => x.username.toLowerCase() === String(b.username || '').trim().toLowerCase() && x.active && !x.deleted);
     if (!u || (await hash(String(b.password || ''), u.salt)) !== u.password_hash) throw new AppError(401, 'Wrong username or password');
     localStorage.setItem(SESSION_KEY, String(u.id));
     return { user: publicUser(u) };
@@ -332,19 +401,22 @@ const LocalBackend = (() => {
     if (!user) throw new AppError(401, 'Please sign in');
     const admin = () => { if (user.role !== 'admin') throw new AppError(403, 'Admins only'); };
     let r;
-    if (method === 'GET' && path === '/api/me') return { user: publicUser(user), today: today() };
+    if (method === 'GET' && path === '/api/me') return { user: publicUser(user), today: today(), permissions: PERMISSIONS };
+    if (method === 'POST' && path === '/api/me/password') return changeOwnPassword(user, body);
+    if (method === 'GET' && path === '/api/arrivals') return arrivalsFor(query.date);
     if (method === 'GET' && path === '/api/board') return board();
-    if (method === 'GET' && (r = m(/^\/api\/rooms\/(\d+)$/))) return roomDetail(r[1]);
+    if (method === 'GET' && (r = m(/^\/api\/rooms\/(\d+)$/))) return roomDetail(r[1], user);
     if (method === 'POST' && (r = m(/^\/api\/rooms\/(\d+)\/status$/))) return roomAction(user, r[1], body);
     if (method === 'POST' && path === '/api/stays') return addGuest(user, body);
     if (method === 'PATCH' && (r = m(/^\/api\/stays\/(\d+)$/))) return editGuest(user, r[1], body);
     if (method === 'POST' && (r = m(/^\/api\/stays\/(\d+)\/(check-in|check-out|cancel|move)$/))) {
       return { 'check-in': () => checkIn(user, r[1]), 'check-out': () => checkOut(user, r[1]), cancel: () => cancel(user, r[1]), move: () => move(user, r[1], body?.roomId) }[r[2]]();
     }
-    if (method === 'GET' && path === '/api/history') return history(query);
-    if (method === 'GET' && path === '/api/users') { admin(); load(); return db.users.map(publicUser); }
+    if (method === 'GET' && path === '/api/history') { requirePerm(user, 'history'); return history(query); }
+    if (method === 'GET' && path === '/api/users') { admin(); load(); return liveUsers().map(publicUser); }
     if (method === 'POST' && path === '/api/users') { admin(); return createUser(user, body); }
     if (method === 'PATCH' && (r = m(/^\/api\/users\/(\d+)$/))) { admin(); return updateUser(user, r[1], body); }
+    if (method === 'DELETE' && (r = m(/^\/api\/users\/(\d+)$/))) { admin(); return deleteUser(user, r[1]); }
     if (method === 'GET' && path === '/api/backup') { admin(); return exportData(); }
     if (method === 'POST' && path === '/api/backup') { admin(); return importData(user, body?.text); }
     throw new AppError(404, 'Not found');

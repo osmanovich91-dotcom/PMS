@@ -98,12 +98,20 @@ All endpoints need a signed-in session except login and health.
 | GET/POST/PATCH | `/api/users` | Staff accounts (admin only) |
 | GET | `/api/events` | Live update stream |
 
-## Single-file version (no server)
+## Website on GitHub Pages (shared database)
 
-`standalone/Index.html` is the whole site in one file. Double-click it to open it in Chrome or Edge, then sign in with `admin` / `admin123`. Data is saved in that browser only (use **Staff → Download backup** regularly). Use the server version above when several desks or phones need to share the same data.
+`index.html` at the repository root is the live site. It talks to a Supabase database, so every employee can sign in from any computer, tablet or phone and see the same rooms. Screens refresh within a few seconds when anything changes.
 
-To rebuild it after changing `public/`: `python3 scripts/build_standalone.py`
+- Database setup is in `supabase/schema.sql`. All rules (permissions, room status changes, double-booking checks, history) run inside the database, and the tables can't be read directly with the public key.
+- First sign-in: `admin` / `admin123`. Change it right away with **My password**.
+- The Supabase URL and publishable key are at the top of `standalone/supabase-backend.js`.
 
-### GitHub Pages
+## Single-file offline version
 
-The root `index.html` is a copy of the single-file version, so with Pages turned on (branch `main`, folder `/ (root)`) the site opens at `https://osmanovich91-dotcom.github.io/PMS/`. Each browser that opens it keeps its own data.
+`standalone/Index.html` is the whole site in one file with data kept in that browser only (use **Staff → Download backup** regularly). Use it on a single front-desk computer with no internet.
+
+To rebuild both files after changing `public/`: `python3 scripts/build_standalone.py`
+
+## Staff accounts and permissions
+
+The admin adds employees on the **Staff** page and can change their name, job title, username, password and role, disable them, or remove them. Removed staff stay visible in the history. For each Reception account the admin picks what they can do: check in, check out, edit guests or change rooms, housekeeping, maintenance, and view history.

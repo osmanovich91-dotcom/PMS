@@ -3,9 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e1319">
+  <meta name="color-scheme" content="dark">
   <title>Front Desk · Hotel</title>
   <link rel="stylesheet" href="/app.css">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f2a37'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'%3EH%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23d6ad60'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='%231a1408' font-family='sans-serif' font-weight='700'%3EH%3C/text%3E%3C/svg%3E">
 </head>
 <body>
   <!-- Login -->
@@ -26,12 +28,14 @@
       <div class="brand"><span class="brand-mark">H</span><span>Front Desk</span></div>
       <nav class="tabs" aria-label="Sections">
         <button class="tab active" data-tab="rooms">Rooms</button>
-        <button class="tab" data-tab="history">History</button>
+        <button class="tab" data-tab="checkin">Check-in list</button>
+        <button class="tab" data-tab="history" data-perm="history">History</button>
         <button class="tab" data-tab="staff" data-admin hidden>Staff</button>
       </nav>
       <div class="topbar-right">
         <span class="live" id="live" title="Live updates"><span class="dot"></span><span class="live-text">Live</span></span>
         <span class="who" id="who"></span>
+        <button class="btn btn-ghost btn-sm" id="my-password">My password</button>
         <button class="btn btn-ghost btn-sm" id="logout">Sign out</button>
       </div>
     </header>
@@ -73,6 +77,34 @@
       <p class="form-error" id="board-error" role="alert"></p>
     </section>
 
+    <!-- Check-in list -->
+    <section id="tab-checkin" class="page" hidden>
+      <div class="page-head">
+        <div>
+          <h1>Check-in list</h1>
+          <p class="muted" id="ci-sub" style="margin:2px 0 0"></p>
+        </div>
+        <div class="actions no-print">
+          <button class="btn btn-sm" id="ci-prev" aria-label="Previous day">‹</button>
+          <input type="date" id="ci-date" aria-label="Date" style="width:auto">
+          <button class="btn btn-sm" id="ci-next" aria-label="Next day">›</button>
+          <button class="btn btn-sm" id="ci-today">Today</button>
+          <button class="btn btn-sm" id="ci-print">Print</button>
+        </div>
+      </div>
+      <div class="summary summary-3">
+        <div class="stat static"><span class="stat-label">Expected guests</span><span class="stat-value" id="ci-total">–</span></div>
+        <div class="stat static stat-occupied"><span class="stat-label">Waiting to check in</span><span class="stat-value" id="ci-waiting">–</span></div>
+        <div class="stat static stat-available"><span class="stat-label">Already arrived</span><span class="stat-value" id="ci-arrived">–</span></div>
+      </div>
+      <div class="panel table-wrap">
+        <table class="table ci-table">
+          <thead><tr><th>Room</th><th>Guest</th><th>Stay</th><th>Phone</th><th>Notes</th><th>Status</th></tr></thead>
+          <tbody id="ci-body"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- History -->
     <section id="tab-history" class="page" hidden>
       <div class="page-head"><h1>Room history</h1>
@@ -89,25 +121,44 @@
 
     <!-- Staff (admin) -->
     <section id="tab-staff" class="page" hidden>
-      <div class="page-head"><h1>Staff accounts</h1></div>
+      <div class="page-head"><h1>Staff accounts</h1>
+        <button class="btn btn-primary" id="staff-new">+ Add employee</button>
+      </div>
       <div class="staff-grid">
         <div class="panel table-wrap">
           <table class="table">
-            <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Employee</th><th>Username</th><th>Role</th><th>Can do</th><th>Status</th><th></th></tr></thead>
             <tbody id="staff-body"></tbody>
           </table>
         </div>
-        <form class="panel form" id="staff-form" novalidate>
-          <h2>Add staff account</h2>
-          <label>Full name <input name="fullName" required></label>
-          <label>Username <input name="username" required autocomplete="off"></label>
-          <label>Password <input name="password" type="password" required autocomplete="new-password" minlength="6"></label>
-          <label>Role
-            <select name="role"><option value="reception">Reception</option><option value="admin">Admin (full access)</option></select>
-          </label>
-          <p class="form-error" role="alert"></p>
-          <button class="btn btn-primary" type="submit">Create account</button>
-        </form>
+        <div style="display:grid;gap:16px">
+          <form class="panel form" id="staff-form" novalidate>
+            <h2 id="staff-form-title">Add employee</h2>
+            <input type="hidden" name="id">
+            <label>Full name <input name="fullName" required autocomplete="off"></label>
+            <label>Job title (optional) <input name="title" placeholder="e.g. Night receptionist" autocomplete="off"></label>
+            <label>Username <input name="username" required autocomplete="off"></label>
+            <label><span id="staff-pw-label">Password</span> <input name="password" type="password" autocomplete="new-password" minlength="6"></label>
+            <label>Role
+              <select name="role"><option value="reception">Reception</option><option value="admin">Admin (full access + manage staff)</option></select>
+            </label>
+            <fieldset class="perms" id="staff-perms">
+              <legend>What this employee can do</legend>
+              <div id="staff-perms-list"></div>
+              <p class="muted perms-admin-note" hidden>Admins can do everything.</p>
+            </fieldset>
+            <label class="check" id="staff-active-wrap" hidden><input type="checkbox" name="active"> Account enabled (can sign in)</label>
+            <p class="form-error" role="alert"></p>
+            <div class="actions">
+              <button class="btn btn-primary" type="submit" id="staff-submit">Create account</button>
+              <button class="btn btn-ghost" type="button" id="staff-cancel" hidden>Cancel</button>
+              <button class="btn btn-ghost danger" type="button" id="staff-delete" hidden>Remove employee</button>
+            </div>
+          </form>
+          <div class="panel backup" data-backup hidden>
+            <h2>Backup</h2>
+          </div>
+        </div>
       </div>
     </section>
   </div>
@@ -122,6 +173,16 @@
       <button class="icon-btn" id="dlg-close" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body" id="dlg-body"></div>
+  </dialog>
+
+  <dialog id="pw-dialog" class="dialog dialog-sm" aria-labelledby="pw-title">
+    <div class="dialog-head"><h2 id="pw-title" style="font-size:20px">Change my password</h2><button class="icon-btn" data-close aria-label="Close">✕</button></div>
+    <form class="dialog-body form" id="pw-form" novalidate>
+      <label>Current password <input name="currentPassword" type="password" autocomplete="current-password" required></label>
+      <label>New password <input name="newPassword" type="password" autocomplete="new-password" minlength="6" required></label>
+      <p class="form-error" role="alert"></p>
+      <div class="actions"><button class="btn btn-primary" type="submit">Save password</button></div>
+    </form>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>

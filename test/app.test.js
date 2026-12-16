@@ -146,3 +146,51 @@ test('cannot disable the last admin; disabled staff are logged out', async () =>
   assert.equal((await call('admin', 'PATCH', `/api/users/${sara.id}`, { active: false })).status, 200);
   assert.equal((await call('sara', 'GET', '/api/board')).status, 401);
 });
+
+test('admin customizes an employee: name, username, title, permissions; then removes them', async () => {
+  const c = await call('admin', 'POST', '/api/users', { username: 'omar', fullName: 'Omar Said', title: 'Night shift', password: 'secret1', role: 'reception', permissions: ['checkin'] });
+  assert.equal(c.status, 200);
+  assert.deepEqual(c.body.permissions, ['checkin']);
+  assert.equal((await call('omar', 'POST', '/api/auth/login', { username: 'omar', password: 'secret1' })).status, 200);
+  const { body: board } = await call('omar', 'GET', '/api/board');
+  const r = board.rooms.find((x) => x.status === 'available');
+  // allowed: check in; not allowed: maintenance, history
+  const st = await call('omar', 'POST', '/api/stays', { roomId: r.id, guestName: 'Perm Test', checkInDate: today, checkOutDate: '2026-12-30', checkInNow: true });
+  assert.equal(st.status, 200);
+  assert.equal((await call('omar', 'POST', `/api/stays/${st.body.id}/check-out`)).status, 403);
+  assert.equal((await call('omar', 'GET', '/api/history')).status, 403);
+  assert.deepEqual((await call('omar', 'GET', `/api/rooms/${r.id}`)).body.history, []);
+  // admin grants checkout and renames
+  const up = await call('admin', 'PATCH', `/api/users/${c.body.id}`, { permissions: ['checkin', 'checkout'], fullName: 'Omar S. Said', username: 'omar.s', title: '' });
+  assert.equal(up.status, 200, JSON.stringify(up.body));
+  assert.equal(up.body.username, 'omar.s');
+  assert.equal((await call('omar', 'POST', `/api/stays/${st.body.id}/check-out`)).status, 200);
+  // username clash
+  assert.equal((await call('admin', 'PATCH', `/api/users/${c.body.id}`, { username: 'admin' })).status, 409);
+  // remove
+  assert.equal((await call('admin', 'DELETE', `/api/users/${c.body.id}`)).status, 200);
+  assert.equal((await call('omar', 'GET', '/api/board')).status, 401);
+  const { body: users } = await call('admin', 'GET', '/api/users');
+  assert.ok(!users.some((u) => u.id === c.body.id));
+  // history keeps the name of removed staff
+  const { body: h } = await call('admin', 'GET', '/api/history?limit=200');
+  assert.ok(h.items.some((x) => x.user_name === 'Omar S. Said' && x.action === 'check_out'));
+});
+
+test('check-in list shows expected and arrived guests for a date', async () => {
+  const { body: board } = await call('admin', 'GET', '/api/board');
+  const free = board.rooms.filter((x) => x.status === 'available');
+  await call('admin', 'POST', '/api/stays', { roomId: free[0].id, guestName: 'Future Guest', checkInDate: '2026-12-24', checkOutDate: '2026-12-26', checkInNow: false });
+  const exp = await call('admin', 'GET', '/api/arrivals?date=2026-12-24');
+  assert.equal(exp.body.date, '2026-12-24');
+  assert.ok(exp.body.items.some((s) => s.guest_name === 'Future Guest' && s.status === 'reserved'));
+  const t = await call('admin', 'GET', '/api/arrivals');
+  assert.equal(t.body.date, today);
+  assert.ok(t.body.items.some((s) => s.guest_name === 'Perm Test' && s.status !== 'reserved'));
+});
+
+test('staff can change their own password', async () => {
+  assert.equal((await call('admin', 'POST', '/api/me/password', { currentPassword: 'wrong', newPassword: 'newpass1' })).status, 400);
+  assert.equal((await call('admin', 'POST', '/api/me/password', { currentPassword: 'admin123', newPassword: 'newpass1' })).status, 200);
+  assert.equal((await call('x', 'POST', '/api/auth/login', { username: 'admin', password: 'newpass1' })).status, 200);
+});

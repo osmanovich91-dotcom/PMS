@@ -3,7 +3,7 @@ const express = require('express');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const bcrypt = require('bcryptjs');
-const { createServices, AppError } = require('./services');
+const { createServices, AppError, PERMISSIONS } = require('./services');
 
 const SESSION_DAYS = 7;
 const COOKIE = 'hotel_session';
@@ -38,7 +38,7 @@ function createApp(db, opts = {}) {
     const hash = crypto.createHash('sha256').update(token).digest('hex');
     const row = db.prepare(`
       SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.token = ? AND s.expires_at > datetime('now') AND u.active = 1`).get(hash);
+      WHERE s.token = ? AND s.expires_at > datetime('now') AND u.active = 1 AND u.deleted = 0`).get(hash);
     return row || null;
   }
   const requireAuth = (req, res, next) => {
@@ -63,7 +63,7 @@ function createApp(db, opts = {}) {
     const a = loginAttempts.get(ip);
     if (a && a.until > Date.now()) return res.status(429).json({ error: 'Too many attempts. Try again in a minute.' });
     const { username, password } = req.body || {};
-    const user = typeof username === 'string' && db.prepare('SELECT * FROM users WHERE username = ? AND active = 1').get(username.trim());
+    const user = typeof username === 'string' && db.prepare('SELECT * FROM users WHERE username = ? AND active = 1 AND deleted = 0').get(username.trim());
     if (!user || typeof password !== 'string' || !bcrypt.compareSync(password, user.password_hash)) {
       const count = (a?.count || 0) + 1;
       loginAttempts.set(ip, { count: count >= 5 ? 0 : count, until: count >= 5 ? Date.now() + 60000 : 0 });
@@ -88,7 +88,8 @@ function createApp(db, opts = {}) {
   app.get('/api/health', (req, res) => res.json({ ok: true }));
 
   app.use('/api', requireAuth);
-  app.get('/api/me', (req, res) => res.json({ user: svc.publicUser(req.user), today: svc.today() }));
+  app.get('/api/me', (req, res) => res.json({ user: svc.publicUser(req.user), today: svc.today(), permissions: PERMISSIONS }));
+  app.post('/api/me/password', (req, res, next) => { try { res.json(svc.changeOwnPassword(req.user, req.body)); } catch (e) { next(e); } });
 
   app.get('/api/events', (req, res) => {
     res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
@@ -100,7 +101,8 @@ function createApp(db, opts = {}) {
 
   // Everything the homepage needs in one call.
   app.get('/api/board', read(() => ({ summary: svc.summary(), rooms: svc.listRooms(), ...svc.todayLists() })));
-  app.get('/api/rooms/:id', read((req) => svc.roomDetail(Number(req.params.id))));
+  app.get('/api/rooms/:id', read((req) => svc.roomDetail(Number(req.params.id), req.user)));
+  app.get('/api/arrivals', read((req) => svc.arrivalsFor(req.query.date)));
   app.post('/api/rooms/:id/status', mutate((req) => svc.roomAction(req.user, Number(req.params.id), req.body)));
 
   app.post('/api/stays', mutate((req) => svc.addGuest(req.user, req.body)));
@@ -110,11 +112,12 @@ function createApp(db, opts = {}) {
   app.post('/api/stays/:id/cancel', mutate((req) => svc.cancelReservation(req.user, Number(req.params.id))));
   app.post('/api/stays/:id/move', mutate((req) => svc.changeRoom(req.user, Number(req.params.id), req.body?.roomId)));
 
-  app.get('/api/history', read((req) => svc.listHistory({ roomId: req.query.roomId, limit: req.query.limit, offset: req.query.offset })));
+  app.get('/api/history', (req, res, next) => (svc.can(req.user, 'history') ? next() : res.status(403).json({ error: 'Your account cannot view history' })), read((req) => svc.listHistory({ roomId: req.query.roomId, limit: req.query.limit, offset: req.query.offset })));
 
   app.get('/api/users', requireAdmin, read(() => svc.listUsers()));
   app.post('/api/users', requireAdmin, mutate((req) => svc.createUser(req.user, req.body)));
   app.patch('/api/users/:id', requireAdmin, mutate((req) => svc.updateUser(req.user, Number(req.params.id), req.body)));
+  app.delete('/api/users/:id', requireAdmin, mutate((req) => svc.deleteUser(req.user, Number(req.params.id))));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 

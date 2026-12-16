@@ -36,19 +36,47 @@ const stayUpdate = z.object({
   checkOutTime: TIME.optional(),
 });
 
+// What a reception account may do. Admins can always do everything, plus manage staff.
+const PERMISSIONS = {
+  checkin: 'Add guests & check in',
+  checkout: 'Check guests out',
+  edit_guests: 'Edit guests, change rooms, cancel reservations',
+  housekeeping: 'Mark rooms clean / send to cleaning',
+  maintenance: 'Set and finish maintenance',
+  history: 'View room history',
+};
+const PERM_KEYS = Object.keys(PERMISSIONS);
+const USERNAME = z.string().trim().min(3, 'At least 3 characters').max(30).regex(/^[a-zA-Z0-9._-]+$/, 'Letters, numbers, . _ - only');
+const PERMS = z.array(z.enum(PERM_KEYS)).max(PERM_KEYS.length);
+
 const userInput = z.object({
-  username: z.string().trim().min(3).max(30).regex(/^[a-zA-Z0-9._-]+$/, 'Letters, numbers, . _ - only'),
+  username: USERNAME,
   fullName: NAME,
+  title: z.string().trim().max(60).optional().default(''),
   password: z.string().min(6, 'At least 6 characters').max(100),
   role: z.enum(['admin', 'reception']),
+  permissions: PERMS.optional().default(PERM_KEYS),
 });
 
 const userUpdate = z.object({
+  username: USERNAME.optional(),
   fullName: NAME.optional(),
-  password: z.string().min(6, 'At least 6 characters').max(100).optional(),
+  title: z.string().trim().max(60).optional(),
+  password: z.string().min(6, 'At least 6 characters').max(100).optional().or(z.literal('').transform(() => undefined)),
   role: z.enum(['admin', 'reception']).optional(),
   active: z.boolean().optional(),
+  permissions: PERMS.optional(),
 });
+
+function permissionsOf(u) {
+  if (!u) return [];
+  if (u.role === 'admin') return PERM_KEYS;
+  try { return JSON.parse(u.permissions || '[]').filter((p) => PERM_KEYS.includes(p)); } catch { return []; }
+}
+function can(u, perm) { return permissionsOf(u).includes(perm); }
+function requirePerm(u, perm) {
+  if (!can(u, perm)) throw new AppError(403, `Your account is not allowed to: ${PERMISSIONS[perm].toLowerCase()}. Ask the admin.`);
+}
 
 function parse(schema, data) {
   const r = schema.safeParse(data ?? {});
@@ -148,11 +176,24 @@ function createServices(db, { today = () => localToday() } = {}) {
     return { today: t, arrivals, departures };
   }
 
-  function roomDetail(roomId) {
+  function roomDetail(roomId, user) {
     const room = getRoom(roomId);
     const stays = db.prepare(`SELECT * FROM stays WHERE room_id = ? AND status IN ('reserved','checked_in') ORDER BY check_in_date`).all(roomId);
-    const history = listHistory({ roomId, limit: 20 }).items;
+    const history = !user || can(user, 'history') ? listHistory({ roomId, limit: 20 }).items : [];
     return { room, stays, history };
+  }
+
+  // Check-in list: guests expected on a date (plus late arrivals when the date is today).
+  function arrivalsFor(date) {
+    const t = today();
+    date = date && DATE.safeParse(date).success ? date : t;
+    const rows = db.prepare(`
+      SELECT s.*, r.number AS room_number, r.room_type, r.status AS room_status, u.full_name AS created_by_name
+      FROM stays s JOIN rooms r ON r.id = s.room_id LEFT JOIN users u ON u.id = s.created_by
+      WHERE (s.status = 'reserved' AND (s.check_in_date = ? OR (? = ? AND s.check_in_date < ?)))
+         OR (s.status IN ('checked_in','checked_out') AND s.check_in_date = ? AND s.checked_in_at IS NOT NULL)
+      ORDER BY CASE s.status WHEN 'reserved' THEN 0 ELSE 1 END, r.number`).all(date, date, t, date, date);
+    return { date, today: t, items: rows };
   }
 
   function listHistory({ roomId, limit = 50, offset = 0 } = {}) {
@@ -173,6 +214,7 @@ function createServices(db, { today = () => localToday() } = {}) {
 
   // ---------- Guest operations ----------
   function addGuest(user, input) {
+    requirePerm(user, 'checkin');
     const d = parse(stayInput, input);
     checkDates(d.checkInDate, d.checkOutDate);
     return tx(db, () => {
@@ -199,6 +241,7 @@ function createServices(db, { today = () => localToday() } = {}) {
   }
 
   function checkIn(user, stayId) {
+    requirePerm(user, 'checkin');
     return tx(db, () => {
       const s = getStay(stayId);
       if (s.status !== 'reserved') throw new AppError(409, 'This guest is not waiting to check in');
@@ -216,6 +259,7 @@ function createServices(db, { today = () => localToday() } = {}) {
   }
 
   function checkOut(user, stayId) {
+    requirePerm(user, 'checkout');
     return tx(db, () => {
       const s = getStay(stayId);
       if (s.status !== 'checked_in') throw new AppError(409, 'This guest is not checked in');
@@ -228,6 +272,7 @@ function createServices(db, { today = () => localToday() } = {}) {
   }
 
   function cancelReservation(user, stayId) {
+    requirePerm(user, 'edit_guests');
     return tx(db, () => {
       const s = getStay(stayId);
       if (s.status !== 'reserved') throw new AppError(409, 'Only reservations that have not checked in can be cancelled');
@@ -239,6 +284,7 @@ function createServices(db, { today = () => localToday() } = {}) {
   }
 
   function editGuest(user, stayId, input) {
+    requirePerm(user, 'edit_guests');
     const d = parse(stayUpdate, input);
     return tx(db, () => {
       const s = getStay(stayId);
@@ -272,6 +318,7 @@ function createServices(db, { today = () => localToday() } = {}) {
   }
 
   function changeRoom(user, stayId, newRoomId) {
+    requirePerm(user, 'edit_guests');
     newRoomId = Number(newRoomId);
     return tx(db, () => {
       const s = getStay(stayId);
@@ -308,6 +355,7 @@ function createServices(db, { today = () => localToday() } = {}) {
 
   function roomAction(user, roomId, input) {
     const d = parse(ROOM_ACTIONS, input);
+    requirePerm(user, d.action.includes('maintenance') ? 'maintenance' : 'housekeeping');
     return tx(db, () => {
       const room = getRoom(roomId);
       switch (d.action) {
@@ -338,55 +386,92 @@ function createServices(db, { today = () => localToday() } = {}) {
   }
 
   // ---------- Staff accounts ----------
-  const publicUser = (u) => u && { id: u.id, username: u.username, fullName: u.full_name, role: u.role, active: !!u.active, createdAt: u.created_at };
+  const publicUser = (u) => u && {
+    id: u.id, username: u.username, fullName: u.full_name, title: u.title || '', role: u.role,
+    active: !!u.active, createdAt: u.created_at, permissions: permissionsOf(u),
+  };
+  const getUser = (id) => {
+    const u = db.prepare('SELECT * FROM users WHERE id = ? AND deleted = 0').get(Number(id));
+    if (!u) throw new AppError(404, 'User not found');
+    return u;
+  };
+  const activeAdmins = () => db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND active = 1 AND deleted = 0").get().n;
 
   function listUsers() {
-    return db.prepare('SELECT * FROM users ORDER BY role, full_name').all().map(publicUser);
+    return db.prepare('SELECT * FROM users WHERE deleted = 0 ORDER BY role, full_name').all().map(publicUser);
   }
 
   function createUser(admin, input) {
     const d = parse(userInput, input);
     if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(d.username)) throw new AppError(409, 'That username is taken', { username: 'Already taken' });
-    const { lastInsertRowid } = db.prepare('INSERT INTO users (username, full_name, password_hash, role) VALUES (?, ?, ?, ?)')
-      .run(d.username, d.fullName, bcrypt.hashSync(d.password, 10), d.role);
+    const { lastInsertRowid } = db.prepare('INSERT INTO users (username, full_name, title, password_hash, role, permissions) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(d.username, d.fullName, d.title, bcrypt.hashSync(d.password, 10), d.role, JSON.stringify(d.permissions));
     log(admin, null, null, 'user_create', `Created ${d.role} account "${d.username}" (${d.fullName})`);
-    return publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(Number(lastInsertRowid)));
+    return publicUser(getUser(Number(lastInsertRowid)));
   }
 
   function updateUser(admin, userId, input) {
     const d = parse(userUpdate, input);
     return tx(db, () => {
-      const u = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(userId));
-      if (!u) throw new AppError(404, 'User not found');
+      const u = getUser(userId);
       const demoting = (d.role && d.role !== 'admin') || d.active === false;
-      if (u.role === 'admin' && demoting) {
-        const admins = db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND active = 1").get().n;
-        if (admins <= 1) throw new AppError(409, 'There must be at least one active admin');
-      }
-      if (u.id === admin.id && d.active === false) throw new AppError(409, 'You cannot deactivate your own account');
+      if (u.role === 'admin' && u.active && demoting && activeAdmins() <= 1) throw new AppError(409, 'There must be at least one active admin');
+      if (u.id === admin.id && d.active === false) throw new AppError(409, 'You cannot disable your own account');
+      if (u.id === admin.id && d.role && d.role !== 'admin') throw new AppError(409, 'You cannot remove your own admin role');
       const changes = [];
+      if (d.username && d.username.toLowerCase() !== u.username.toLowerCase()) {
+        if (db.prepare('SELECT 1 FROM users WHERE username = ? AND id != ?').get(d.username, u.id)) throw new AppError(409, 'That username is taken', { username: 'Already taken' });
+        db.prepare('UPDATE users SET username = ? WHERE id = ?').run(d.username, u.id); changes.push(`username → ${d.username}`);
+      }
       if (d.fullName && d.fullName !== u.full_name) { db.prepare('UPDATE users SET full_name = ? WHERE id = ?').run(d.fullName, u.id); changes.push(`name → ${d.fullName}`); }
+      if (d.title !== undefined && d.title !== (u.title || '')) { db.prepare('UPDATE users SET title = ? WHERE id = ?').run(d.title, u.id); changes.push(`job title → ${d.title || '-'}`); }
       if (d.role && d.role !== u.role) { db.prepare('UPDATE users SET role = ? WHERE id = ?').run(d.role, u.id); changes.push(`role → ${d.role}`); }
+      if (d.permissions) {
+        const before = JSON.stringify([...permissionsOf({ ...u, role: 'reception' })].sort());
+        const after = JSON.stringify([...new Set(d.permissions)].sort());
+        if (before !== after) { db.prepare('UPDATE users SET permissions = ? WHERE id = ?').run(after, u.id); changes.push('permissions updated'); }
+      }
       if (d.active !== undefined && d.active !== !!u.active) {
         db.prepare('UPDATE users SET active = ? WHERE id = ?').run(d.active ? 1 : 0, u.id);
         if (!d.active) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
-        changes.push(d.active ? 'activated' : 'deactivated');
+        changes.push(d.active ? 'enabled' : 'disabled');
       }
       if (d.password) {
         db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(d.password, 10), u.id);
-        db.prepare('DELETE FROM sessions WHERE user_id = ? AND user_id != ?').run(u.id, admin.id);
+        if (u.id !== admin.id) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
         changes.push('password reset');
       }
       if (changes.length) log(admin, null, null, 'user_update', `Account "${u.username}": ${changes.join(', ')}`);
-      return publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(u.id));
+      return publicUser(getUser(u.id));
     });
+  }
+
+  // Removing keeps the row (history still shows who did what) but hides it and frees the username.
+  function deleteUser(admin, userId) {
+    return tx(db, () => {
+      const u = getUser(userId);
+      if (u.id === admin.id) throw new AppError(409, 'You cannot remove your own account');
+      if (u.role === 'admin' && u.active && activeAdmins() <= 1) throw new AppError(409, 'There must be at least one active admin');
+      db.prepare("UPDATE users SET deleted = 1, active = 0, username = username || '#deleted-' || id WHERE id = ?").run(u.id);
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+      log(admin, null, null, 'user_delete', `Removed account "${u.username}" (${u.full_name})`);
+      return { ok: true };
+    });
+  }
+
+  function changeOwnPassword(user, { currentPassword, newPassword } = {}) {
+    if (typeof currentPassword !== 'string' || !bcrypt.compareSync(currentPassword, user.password_hash)) throw new AppError(400, 'Current password is wrong', { currentPassword: 'Wrong password' });
+    if (typeof newPassword !== 'string' || newPassword.length < 6) throw new AppError(400, 'New password must be at least 6 characters', { newPassword: 'At least 6 characters' });
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(newPassword, 10), user.id);
+    log(user, null, null, 'user_update', `${user.full_name} changed their own password`);
+    return { ok: true };
   }
 
   return {
     today, listRooms, summary, todayLists, roomDetail, listHistory,
     addGuest, checkIn, checkOut, cancelReservation, editGuest, changeRoom, roomAction,
-    listUsers, createUser, updateUser, publicUser,
+    listUsers, createUser, updateUser, deleteUser, changeOwnPassword, publicUser, arrivalsFor, can,
   };
 }
 
-module.exports = { createServices, AppError, localToday };
+module.exports = { createServices, AppError, localToday, PERMISSIONS };

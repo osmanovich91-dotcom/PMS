@@ -3,29 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e1319">
+  <meta name="color-scheme" content="dark">
   <title>Front Desk · Hotel</title>
   <style>
 :root {
-  --bg: #f4f2ee;
-  --surface: #ffffff;
-  --ink: #1f2a37;
-  --ink-2: #4b5563;
-  --muted: #7b8494;
-  --line: #e4e0d8;
-  --accent: #1f2a37;
+  color-scheme: dark;
+  --bg: #0e1319;
+  --surface: #161d26;
+  --surface-2: #1d2631;
+  --ink: #e7ecf2;
+  --ink-2: #b4bfcc;
+  --muted: #8593a4;
+  --line: #2a3441;
+  --accent: #d6ad60;        /* warm gold */
+  --accent-ink: #1a1408;
+  --on-color: #ffffff;
 
-  --occupied: #d23f3f;
-  --occupied-soft: #fdecec;
-  --available: #23955a;
-  --available-soft: #e7f6ee;
-  --cleaning: #2a6fdb;
-  --cleaning-soft: #e8f0fd;
-  --maintenance: #737b88;
-  --maintenance-soft: #eef0f3;
+  --occupied: #e5484d;
+  --occupied-soft: rgba(229, 72, 77, .16);
+  --available: #30a46c;
+  --available-soft: rgba(48, 164, 108, .16);
+  --cleaning: #3e7bfa;
+  --cleaning-soft: rgba(62, 123, 250, .18);
+  --maintenance: #7d8794;
+  --maintenance-soft: rgba(125, 135, 148, .2);
 
   --radius: 14px;
   --radius-sm: 9px;
-  --shadow: 0 1px 2px rgba(31, 42, 55, .06), 0 4px 14px rgba(31, 42, 55, .05);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 18px rgba(0, 0, 0, .22);
   --font: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
 }
 
@@ -41,12 +47,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); padding: 9px 16px; border-radius: var(--radius-sm); font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s, transform .05s; white-space: nowrap; }
-.btn:hover { border-color: #cfc9bd; }
+.btn:hover { border-color: #3d4a5a; background: var(--surface-2); }
 .btn:active { transform: translateY(1px); }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
-.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn-primary:hover { background: #111a24; border-color: #111a24; }
-.btn-red { background: var(--occupied); border-color: var(--occupied); color: #fff; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn-primary:hover { background: #e4bf78; border-color: #e4bf78; }
+.btn-red:hover { background: var(--occupied); border-color: var(--occupied); filter: brightness(1.12); }
+.btn-green:hover { background: var(--available); border-color: var(--available); filter: brightness(1.12); }
+.btn-blue:hover { background: var(--cleaning); border-color: var(--cleaning); filter: brightness(1.12); }
+.btn-grey:hover { background: var(--maintenance); border-color: var(--maintenance); filter: brightness(1.12); }
+.btn-red { background: var(--occupied); border-color: var(--occupied); color: var(--on-color); }
 .btn-green { background: var(--available); border-color: var(--available); color: #fff; }
 .btn-blue { background: var(--cleaning); border-color: var(--cleaning); color: #fff; }
 .btn-grey { background: var(--maintenance); border-color: var(--maintenance); color: #fff; }
@@ -54,12 +64,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn-sm { padding: 6px 11px; font-size: 13.5px; }
 .btn-block { width: 100%; }
 .icon-btn { border: 0; background: transparent; font-size: 18px; width: 38px; height: 38px; border-radius: 50%; cursor: pointer; color: var(--ink-2); }
-.icon-btn:hover { background: var(--bg); }
-:focus-visible { outline: 3px solid #93b4f0; outline-offset: 2px; }
+.icon-btn:hover { background: var(--surface-2); }
+:focus-visible { outline: 3px solid #6f9dfc; outline-offset: 2px; }
 
 /* Forms */
 label { display: grid; gap: 5px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
-input, select, textarea { width: 100%; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; background: #fff; font-weight: 400; color: var(--ink); }
+input, select, textarea { width: 100%; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--surface-2); font-weight: 400; color: var(--ink); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--cleaning); box-shadow: 0 0 0 3px rgba(42, 111, 219, .15); }
 input[aria-invalid="true"] { border-color: var(--occupied); }
 .field-error { color: var(--occupied); font-weight: 500; font-size: 12.5px; }
@@ -75,14 +85,14 @@ input[aria-invalid="true"] { border-color: var(--occupied); }
 .login-card p { margin: 0; }
 
 /* Top bar */
-.topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: rgba(255, 255, 255, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: rgba(14, 19, 25, .88); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 750; font-size: 17px; }
 .brand-lg { font-size: 22px; }
-.brand-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 16px; }
+.brand-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); font-size: 16px; }
 .tabs { display: flex; gap: 4px; }
 .tab { border: 0; background: transparent; padding: 8px 14px; border-radius: 999px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
-.tab:hover { background: var(--bg); }
-.tab.active { background: var(--ink); color: #fff; }
+.tab:hover { background: var(--surface-2); }
+.tab.active { background: var(--accent); color: var(--accent-ink); }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
 .who { font-size: 13.5px; color: var(--ink-2); }
 .who b { color: var(--ink); }
@@ -97,9 +107,9 @@ input[aria-invalid="true"] { border-color: var(--occupied); }
 
 /* Summary */
 .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-.stat { text-align: left; align-content: start; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: 14px 18px; display: grid; gap: 2px; cursor: pointer; box-shadow: var(--shadow); border-top: 4px solid var(--ink); transition: transform .1s; }
+.stat { text-align: left; align-content: start; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: 14px 18px; display: grid; gap: 2px; cursor: pointer; box-shadow: var(--shadow); border-top: 4px solid var(--accent); transition: transform .1s; }
 .stat:hover { transform: translateY(-1px); }
-.stat.selected { outline: 3px solid var(--ink); outline-offset: -1px; }
+.stat.selected { outline: 3px solid var(--accent); outline-offset: -1px; }
 .stat-occupied { border-top-color: var(--occupied); }
 .stat-available { border-top-color: var(--available); }
 .stat-service { border-top-color: var(--cleaning); }
@@ -111,9 +121,9 @@ input[aria-invalid="true"] { border-color: var(--occupied); }
 .today-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); }
 .panel h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.count { background: var(--bg); color: var(--ink-2); font-size: 12.5px; padding: 1px 9px; border-radius: 999px; }
+.count { background: var(--surface-2); color: var(--ink-2); font-size: 12.5px; padding: 1px 9px; border-radius: 999px; }
 .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow: auto; }
-.list li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: var(--radius-sm); background: #faf9f6; }
+.list li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-2); }
 .list .empty { color: var(--muted); background: transparent; padding-left: 0; }
 .list .room-no { font-weight: 800; font-size: 18px; min-width: 44px; }
 .list .meta { flex: 1; min-width: 0; }
@@ -131,8 +141,8 @@ input[aria-invalid="true"] { border-color: var(--occupied); }
 .sw.cleaning { background: var(--cleaning); } .sw.maintenance { background: var(--maintenance); }
 
 .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
-.room { --c: var(--ink); --soft: #fff; position: relative; display: flex; flex-direction: column; gap: 8px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-left: 8px solid var(--c); border-radius: var(--radius); padding: 14px 16px 14px 16px; box-shadow: var(--shadow); cursor: pointer; transition: transform .1s, box-shadow .1s; min-height: 178px; }
-.room:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(31, 42, 55, .1); }
+.room { --c: var(--ink); --soft: var(--surface-2); position: relative; display: flex; flex-direction: column; gap: 8px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-left: 8px solid var(--c); border-radius: var(--radius); padding: 14px 16px 14px 16px; box-shadow: var(--shadow); cursor: pointer; transition: transform .1s, box-shadow .1s; min-height: 178px; }
+.room:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
 .room.occupied { --c: var(--occupied); --soft: var(--occupied-soft); }
 .room.available { --c: var(--available); --soft: var(--available-soft); }
 .room.cleaning { --c: var(--cleaning); --soft: var(--cleaning-soft); }
@@ -149,19 +159,19 @@ input[aria-invalid="true"] { border-color: var(--occupied); }
 .room-dates { font-size: 13.5px; color: var(--ink-2); display: grid; gap: 1px; }
 .room-dates .due { color: var(--occupied); font-weight: 700; }
 .room-note { font-size: 13.5px; color: var(--muted); }
-.room-arrival { font-size: 12.5px; background: #fff7e0; color: #7a5a00; border-radius: 6px; padding: 3px 8px; font-weight: 600; }
+.room-arrival { font-size: 12.5px; background: rgba(214, 173, 96, .16); color: var(--accent); border-radius: 6px; padding: 3px 8px; font-weight: 600; }
 .room .btn { margin-top: auto; align-self: flex-start; }
 .room.filtered-out { display: none; }
 
 /* Dialog */
-.dialog { border: 0; padding: 0; border-radius: 18px; width: min(680px, calc(100vw - 24px)); max-height: calc(100vh - 32px); box-shadow: 0 30px 80px rgba(0, 0, 0, .25); color: var(--ink); }
-.dialog::backdrop { background: rgba(20, 26, 34, .45); }
-.dialog-head { position: sticky; top: 0; background: #fff; z-index: 1; display: flex; justify-content: space-between; align-items: flex-start; padding: 18px 22px 12px; border-bottom: 1px solid var(--line); }
+.dialog { border: 1px solid var(--line); background: var(--surface); padding: 0; border-radius: 18px; width: min(680px, calc(100vw - 24px)); max-height: calc(100vh - 32px); box-shadow: 0 30px 80px rgba(0, 0, 0, .25); color: var(--ink); }
+.dialog::backdrop { background: rgba(0, 0, 0, .6); }
+.dialog-head { position: sticky; top: 0; background: var(--surface); z-index: 1; display: flex; justify-content: space-between; align-items: flex-start; padding: 18px 22px 12px; border-bottom: 1px solid var(--line); }
 .dialog-head h2 { font-size: 26px; font-weight: 850; margin-bottom: 4px; }
 .dialog-body { padding: 18px 22px 22px; display: grid; gap: 22px; }
 .block { display: grid; gap: 12px; }
 .block > h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-.callout { background: var(--bg); border-radius: var(--radius-sm); padding: 12px 14px; }
+.callout { background: var(--surface-2); border-radius: var(--radius-sm); padding: 12px 14px; }
 .big-action { font-size: 17px; padding: 14px 18px; }
 .res { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; display: grid; gap: 10px; }
 .res-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
@@ -174,19 +184,19 @@ details summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
 .table-wrap { padding: 0; overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .table th, .table td { text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
-.table th { font-size: 12.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; background: #faf9f6; }
+.table th { font-size: 12.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; background: var(--surface-2); }
 .table tr:last-child td { border-bottom: 0; }
 .table td.nowrap { white-space: nowrap; }
-.badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--bg); }
-.badge.admin { background: #1f2a37; color: #fff; }
+.badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); }
+.badge.admin { background: var(--accent); color: var(--accent-ink); }
 .badge.off { background: var(--occupied-soft); color: var(--occupied); }
 .pager { display: flex; justify-content: center; }
 .staff-grid { display: grid; grid-template-columns: 1fr 340px; gap: 16px; align-items: start; }
 
 /* Toast */
-.toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 20px); background: var(--ink); color: #fff; padding: 11px 18px; border-radius: 10px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 100; max-width: calc(100vw - 32px); }
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 20px); background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); padding: 11px 18px; border-radius: 10px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 100; max-width: calc(100vw - 32px); }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
-.toast.error { background: var(--occupied); }
+.toast.error { background: var(--occupied); color: #fff; border-color: var(--occupied); }
 
 /* Responsive */
 @media (max-width: 960px) {
@@ -210,10 +220,58 @@ details summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
   .rooms { grid-template-columns: 1fr; }
 }
 
-.hint { font-size: 13px; background: var(--bg); border-radius: 8px; padding: 8px 12px; color: var(--ink-2); }
+/* Dark-mode niceties */
+input[type="date"]::-webkit-calendar-picker-indicator, input[type="time"]::-webkit-calendar-picker-indicator { filter: invert(.8); cursor: pointer; }
+select option { background: var(--surface-2); color: var(--ink); }
+::placeholder { color: #5f6c7c; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #2c3744; border-radius: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* Check-in list */
+.summary-3 { grid-template-columns: repeat(3, 1fr); }
+.stat.static { cursor: default; }
+.stat.static:hover { transform: none; }
+.ci-table td { vertical-align: middle; }
+.ci-room { font-size: 20px; font-weight: 800; }
+.ci-guest b { display: block; font-size: 15.5px; }
+.ci-done { color: var(--available); font-weight: 700; }
+.ci-late { color: var(--occupied); font-weight: 700; font-size: 12.5px; }
+tr.arrived td { opacity: .6; }
+
+/* Staff */
+fieldset.perms { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 14px 12px; margin: 0; display: grid; gap: 8px; }
+fieldset.perms legend { font-size: 13.5px; font-weight: 600; color: var(--ink-2); padding: 0 6px; }
+#staff-perms-list { display: grid; gap: 8px; }
+label.check { display: flex; align-items: center; gap: 10px; font-weight: 500; color: var(--ink); cursor: pointer; }
+label.check input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+fieldset:disabled label.check { opacity: .55; cursor: default; }
+.perm-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.perm-chips .badge { font-weight: 600; font-size: 11.5px; }
+.danger { color: var(--occupied); }
+.danger:hover { border-color: var(--occupied); }
+tr.editing td { background: rgba(214, 173, 96, .08); }
+.dialog-sm { width: min(420px, calc(100vw - 24px)); }
+@media (max-width: 720px) {
+  .summary-3 { grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .summary-3 .stat { padding: 10px 12px; }
+  .ci-table th:nth-child(4), .ci-table td:nth-child(4), .ci-table th:nth-child(5), .ci-table td:nth-child(5) { display: none; }
+  .dialog-sm { height: auto; }
+}
+
+/* Print: clean light sheet for the check-in list */
+@media print {
+  :root { color-scheme: light; --bg: #fff; --surface: #fff; --surface-2: #f3f3f3; --ink: #000; --ink-2: #222; --muted: #555; --line: #ccc; }
+  .topbar, .no-print, .toast, #tab-rooms, #tab-history, #tab-staff, .ci-table .btn { display: none !important; }
+  body { background: #fff; }
+  .page { padding: 0; }
+  .panel, .stat { box-shadow: none; }
+}
+
+.hint { font-size: 13px; background: var(--surface-2); border-radius: 8px; padding: 8px 12px; color: var(--ink-2); }
 .backup { display: grid; gap: 10px; }
 </style>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f2a37'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'%3EH%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23d6ad60'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='%231a1408' font-family='sans-serif' font-weight='700'%3EH%3C/text%3E%3C/svg%3E">
 </head>
 <body>
   <!-- Login -->
@@ -225,7 +283,7 @@ details summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
       <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
       <p class="form-error" id="login-error" role="alert"></p>
       <button class="btn btn-primary btn-block" type="submit">Sign in</button>
-      <p class="hint">First time? Sign in with <b>admin</b> / <b>admin123</b>, then change the password on the Staff page.</p>
+      <p class="hint">First time? Sign in with <b>admin</b> / <b>admin123</b>, then change the password with “My password”.</p>
     </form>
   </main>
 
@@ -235,12 +293,14 @@ details summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
       <div class="brand"><span class="brand-mark">H</span><span>Front Desk</span></div>
       <nav class="tabs" aria-label="Sections">
         <button class="tab active" data-tab="rooms">Rooms</button>
-        <button class="tab" data-tab="history">History</button>
+        <button class="tab" data-tab="checkin">Check-in list</button>
+        <button class="tab" data-tab="history" data-perm="history">History</button>
         <button class="tab" data-tab="staff" data-admin hidden>Staff</button>
       </nav>
       <div class="topbar-right">
-        <span class="live" id="live" title="Updates automatically, including other tabs on this computer"><span class="dot"></span><span class="live-text">Auto-update</span></span>
+        <span class="live" id="live" title="Live updates"><span class="dot"></span><span class="live-text">Live</span></span>
         <span class="who" id="who"></span>
+        <button class="btn btn-ghost btn-sm" id="my-password">My password</button>
         <button class="btn btn-ghost btn-sm" id="logout">Sign out</button>
       </div>
     </header>
@@ -282,6 +342,34 @@ details summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
       <p class="form-error" id="board-error" role="alert"></p>
     </section>
 
+    <!-- Check-in list -->
+    <section id="tab-checkin" class="page" hidden>
+      <div class="page-head">
+        <div>
+          <h1>Check-in list</h1>
+          <p class="muted" id="ci-sub" style="margin:2px 0 0"></p>
+        </div>
+        <div class="actions no-print">
+          <button class="btn btn-sm" id="ci-prev" aria-label="Previous day">‹</button>
+          <input type="date" id="ci-date" aria-label="Date" style="width:auto">
+          <button class="btn btn-sm" id="ci-next" aria-label="Next day">›</button>
+          <button class="btn btn-sm" id="ci-today">Today</button>
+          <button class="btn btn-sm" id="ci-print">Print</button>
+        </div>
+      </div>
+      <div class="summary summary-3">
+        <div class="stat static"><span class="stat-label">Expected guests</span><span class="stat-value" id="ci-total">–</span></div>
+        <div class="stat static stat-occupied"><span class="stat-label">Waiting to check in</span><span class="stat-value" id="ci-waiting">–</span></div>
+        <div class="stat static stat-available"><span class="stat-label">Already arrived</span><span class="stat-value" id="ci-arrived">–</span></div>
+      </div>
+      <div class="panel table-wrap">
+        <table class="table ci-table">
+          <thead><tr><th>Room</th><th>Guest</th><th>Stay</th><th>Phone</th><th>Notes</th><th>Status</th></tr></thead>
+          <tbody id="ci-body"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- History -->
     <section id="tab-history" class="page" hidden>
       <div class="page-head"><h1>Room history</h1>
@@ -298,34 +386,48 @@ details summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
 
     <!-- Staff (admin) -->
     <section id="tab-staff" class="page" hidden>
-      <div class="page-head"><h1>Staff accounts</h1></div>
+      <div class="page-head"><h1>Staff accounts</h1>
+        <button class="btn btn-primary" id="staff-new">+ Add employee</button>
+      </div>
       <div class="staff-grid">
         <div class="panel table-wrap">
           <table class="table">
-            <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Employee</th><th>Username</th><th>Role</th><th>Can do</th><th>Status</th><th></th></tr></thead>
             <tbody id="staff-body"></tbody>
           </table>
         </div>
-        <div style="display:grid;gap:16px"><form class="panel form" id="staff-form" novalidate>
-          <h2>Add staff account</h2>
-          <label>Full name <input name="fullName" required></label>
-          <label>Username <input name="username" required autocomplete="off"></label>
-          <label>Password <input name="password" type="password" required autocomplete="new-password" minlength="6"></label>
-          <label>Role
-            <select name="role"><option value="reception">Reception</option><option value="admin">Admin (full access)</option></select>
-          </label>
-          <p class="form-error" role="alert"></p>
-          <button class="btn btn-primary" type="submit">Create account</button>
-        </form>
-        <div class="panel backup">
-          <h2>Backup</h2>
-          <p class="muted" style="margin:0">All data is saved in this browser on this computer. Download a backup regularly, and use it to restore or to move to another computer.</p>
-          <div class="actions">
+        <div style="display:grid;gap:16px">
+          <form class="panel form" id="staff-form" novalidate>
+            <h2 id="staff-form-title">Add employee</h2>
+            <input type="hidden" name="id">
+            <label>Full name <input name="fullName" required autocomplete="off"></label>
+            <label>Job title (optional) <input name="title" placeholder="e.g. Night receptionist" autocomplete="off"></label>
+            <label>Username <input name="username" required autocomplete="off"></label>
+            <label><span id="staff-pw-label">Password</span> <input name="password" type="password" autocomplete="new-password" minlength="6"></label>
+            <label>Role
+              <select name="role"><option value="reception">Reception</option><option value="admin">Admin (full access + manage staff)</option></select>
+            </label>
+            <fieldset class="perms" id="staff-perms">
+              <legend>What this employee can do</legend>
+              <div id="staff-perms-list"></div>
+              <p class="muted perms-admin-note" hidden>Admins can do everything.</p>
+            </fieldset>
+            <label class="check" id="staff-active-wrap" hidden><input type="checkbox" name="active"> Account enabled (can sign in)</label>
+            <p class="form-error" role="alert"></p>
+            <div class="actions">
+              <button class="btn btn-primary" type="submit" id="staff-submit">Create account</button>
+              <button class="btn btn-ghost" type="button" id="staff-cancel" hidden>Cancel</button>
+              <button class="btn btn-ghost danger" type="button" id="staff-delete" hidden>Remove employee</button>
+            </div>
+          </form>
+          <div class="panel backup">
+            <h2>Backup</h2>
+            <p class="muted" style="margin:0">Rooms, guests and staff are stored in the hotel's shared online database, so every device sees the same data. Download a copy now and then for your records.</p>
+            <div class="actions">
             <button class="btn" id="backup-download">Download backup</button>
-            <button class="btn" id="backup-restore">Restore from backup…</button>
-            <input type="file" id="backup-file" accept="application/json,.json" hidden>
+            </div>
           </div>
-        </div></div>
+        </div>
       </div>
     </section>
   </div>
@@ -342,362 +444,127 @@ details summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
     <div class="dialog-body" id="dlg-body"></div>
   </dialog>
 
+  <dialog id="pw-dialog" class="dialog dialog-sm" aria-labelledby="pw-title">
+    <div class="dialog-head"><h2 id="pw-title" style="font-size:20px">Change my password</h2><button class="icon-btn" data-close aria-label="Close">✕</button></div>
+    <form class="dialog-body form" id="pw-form" novalidate>
+      <label>Current password <input name="currentPassword" type="password" autocomplete="current-password" required></label>
+      <label>New password <input name="newPassword" type="password" autocomplete="new-password" minlength="6" required></label>
+      <p class="form-error" role="alert"></p>
+      <div class="actions"><button class="btn btn-primary" type="submit">Save password</button></div>
+    </form>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
-/* In-browser backend: same rules as the server version, data kept in localStorage. */
+/* Shared backend: every desk and phone talks to the same Supabase database.
+   All rules live in the database (supabase/schema.sql); this file only maps the site's
+   requests onto the public.pms_call function. The publishable key is safe to ship:
+   tables are locked, and every call needs a staff sign-in token. */
 const LocalBackend = (() => {
   'use strict';
-  const KEY = 'hotelDesk.db.v1';
-  const SESSION_KEY = 'hotelDesk.session';
-  const ROOM_NUMBERS = [...Array.from({ length: 10 }, (_, i) => String(101 + i)), ...Array.from({ length: 10 }, (_, i) => String(201 + i))];
+  const SUPABASE_URL = 'https://slqbuyssoxnrmstvzxfj.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_OKsF0XJyQxsOkJgJSFcjqw_C4GkvW3x';
+  const TOKEN_KEY = 'hotelDesk.token';
+  const STORAGE_KEY = 'hotelDesk.version'; // other tabs listen for this
 
   class AppError extends Error { constructor(status, message, fields) { super(message); this.status = status; this.fields = fields; } }
 
-  const nowSql = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
-  function localToday(d = new Date()) {
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  }
-  const today = () => localToday();
+  const localToday = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-  async function hash(pw, salt) {
-    const data = new TextEncoder().encode(`${salt}:${pw}`);
-    if (globalThis.crypto?.subtle) {
-      const buf = await crypto.subtle.digest('SHA-256', data);
-      return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  async function rpc(fn, args) {
+    let res;
+    try {
+      res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+        method: 'POST',
+        headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(args),
+      });
+    } catch {
+      throw new AppError(0, 'Cannot reach the hotel database. Check the internet connection.');
     }
-    let h = 0x811c9dc5; for (const b of data) { h ^= b; h = Math.imul(h, 16777619) >>> 0; } return 'f' + h.toString(16);
-  }
-  const newSalt = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
-
-  // ---------- Storage ----------
-  let db = null;
-  function load() {
-    try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
-    return db;
-  }
-  function save() { localStorage.setItem(KEY, JSON.stringify(db)); }
-  async function init() {
-    if (load() && db.rooms?.length) return;
-    db = { seq: { users: 0, stays: 0, history: 0 }, users: [], rooms: [], stays: [], history: [] };
-    ROOM_NUMBERS.forEach((n, i) => db.rooms.push({ id: i + 1, number: n, room_type: i % 5 === 4 ? 'Suite' : i % 2 ? 'Twin' : 'Double', status: 'available', status_note: null, updated_at: nowSql() }));
-    const salt = newSalt();
-    db.users.push({ id: ++db.seq.users, username: 'admin', full_name: 'Hotel Owner', salt, password_hash: await hash('admin123', salt), role: 'admin', active: 1, created_at: nowSql() });
-    save();
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const status = Number(data?.hint) || res.status;
+      let fields;
+      try { fields = data?.details ? JSON.parse(data.details) : undefined; } catch { fields = undefined; }
+      if (status === 401) localStorage.removeItem(TOKEN_KEY);
+      throw new AppError(status, data?.message || `Request failed (${res.status})`, fields);
+    }
+    return data;
   }
 
-  // ---------- Validation ----------
-  const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s));
-  const isTime = (s) => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
-  function check(fields) { if (Object.keys(fields).length) throw new AppError(400, 'Please check the highlighted fields', fields); }
-  function validName(v, fields, key = 'guestName') {
-    const s = String(v ?? '').trim();
-    if (s.length < 2) fields[key] = 'Name is too short'; else if (s.length > 100) fields[key] = 'Too long';
-    return s;
+  let lastVersion = null;
+  async function call(action, args = {}) {
+    const out = await rpc('pms_call', { p_token: localStorage.getItem(TOKEN_KEY) || '', p_action: action, p_args: args, p_today: localToday() });
+    return out;
+  }
+  async function mutate(action, args) {
+    const out = await call(action, args);
+    // Let other tabs on this computer refresh at once; other devices pick it up via polling.
+    localStorage.setItem(STORAGE_KEY, String(Date.now()));
+    return out;
   }
 
-  // ---------- Helpers ----------
-  const getRoom = (id) => { const r = db.rooms.find((x) => x.id === Number(id)); if (!r) throw new AppError(404, 'Room not found'); return r; };
-  const getStay = (id) => { const s = db.stays.find((x) => x.id === Number(id)); if (!s) throw new AppError(404, 'Guest stay not found'); return s; };
-  const setRoom = (room, status, note = null) => { room.status = status; room.status_note = note; room.updated_at = nowSql(); };
-  const log = (user, roomId, stayId, action, details) => db.history.push({ id: ++db.seq.history, room_id: roomId ?? null, stay_id: stayId ?? null, user_id: user.id, action, details, created_at: nowSql() });
-  const open = (s) => s.status === 'reserved' || s.status === 'checked_in';
-  const overlap = (roomId, stayId, inDate, outDate) => db.stays.find((s) => s.room_id === roomId && open(s) && s.id !== (stayId ?? 0) && s.check_in_date < outDate && inDate < s.check_out_date);
-  function checkDates(a, b) { if (b <= a) throw new AppError(400, 'Check-out date must be after check-in date', { checkOutDate: 'Must be after check-in' }); }
-  function checkOverlap(roomId, stayId, inDate, outDate) {
-    const c = overlap(roomId, stayId, inDate, outDate);
-    if (c) throw new AppError(409, `Room ${getRoom(roomId).number} is already booked for ${c.guest_name} (${c.check_in_date} to ${c.check_out_date})`);
-    const inHouse = db.stays.find((s) => s.room_id === roomId && s.status === 'checked_in' && s.id !== (stayId ?? 0));
-    if (inHouse && inDate <= today()) throw new AppError(409, `Room ${getRoom(roomId).number} is occupied by ${inHouse.guest_name}`);
-  }
-  const copy = (o) => (o ? JSON.parse(JSON.stringify(o)) : o);
-  // Run a mutation on a fresh copy of the data; only save if it succeeds.
-  function mutate(fn) {
-    load();
-    const snapshot = JSON.stringify(db);
-    try { const out = fn(); save(); return copy(out); } catch (e) { db = JSON.parse(snapshot); throw e; }
-  }
-  const publicUser = (u) => u && { id: u.id, username: u.username, fullName: u.full_name, role: u.role, active: !!u.active, createdAt: u.created_at };
-
-  // ---------- Reads ----------
-  function board() {
-    load();
-    const t = today();
-    const sortBy = (arr, ...keys) => arr.sort((a, b) => { for (const k of keys) { if (a[k] < b[k]) return -1; if (a[k] > b[k]) return 1; } return 0; });
-    const rooms = sortBy([...db.rooms], 'number').map((r) => {
-      const mine = db.stays.filter((s) => s.room_id === r.id);
-      const arr = sortBy(mine.filter((s) => s.status === 'reserved' && s.check_in_date <= t), 'check_in_date')[0] || null;
-      const nxt = sortBy(mine.filter((s) => s.status === 'reserved' && s.check_in_date > t), 'check_in_date')[0] || null;
-      return { ...r, currentStay: mine.find((s) => s.status === 'checked_in') || null, arrivalToday: arr, nextReservation: nxt };
-    });
-    const roomOf = (s) => db.rooms.find((r) => r.id === s.room_id);
-    const arrivals = db.stays.filter((s) => s.status === 'reserved' && s.check_in_date <= t)
-      .map((s) => ({ ...s, room_number: roomOf(s).number, room_status: roomOf(s).status }));
-    const departures = db.stays.filter((s) => s.status === 'checked_in' && s.check_out_date <= t)
-      .map((s) => ({ ...s, room_number: roomOf(s).number }));
-    const count = (st) => db.rooms.filter((r) => r.status === st).length;
-    return copy({
-      summary: { total: db.rooms.length, occupied: count('occupied'), available: count('available'), cleaning: count('cleaning'), maintenance: count('maintenance') },
-      rooms,
-      today: t,
-      arrivals: sortBy(arrivals, 'check_in_date', 'room_number'),
-      departures: sortBy(departures, 'check_out_date', 'check_out_time', 'room_number'),
-    });
-  }
-  function history({ roomId, limit = 50, offset = 0 } = {}) {
-    load();
-    limit = Math.min(Math.max(Number(limit) || 50, 1), 200); offset = Math.max(Number(offset) || 0, 0);
-    let list = [...db.history].reverse();
-    if (roomId) list = list.filter((h) => h.room_id === Number(roomId));
-    const items = list.slice(offset, offset + limit).map((h) => {
-      const u = db.users.find((x) => x.id === h.user_id); const r = db.rooms.find((x) => x.id === h.room_id); const s = db.stays.find((x) => x.id === h.stay_id);
-      return { ...h, room_number: r?.number ?? null, user_name: u?.full_name ?? null, username: u?.username ?? null, guest_name: s?.guest_name ?? null };
-    });
-    return copy({ items, total: list.length, limit, offset });
-  }
-  function roomDetail(id) {
-    load();
-    const room = getRoom(id);
-    const stays = db.stays.filter((s) => s.room_id === room.id && open(s)).sort((a, b) => (a.check_in_date < b.check_in_date ? -1 : 1));
-    return copy({ room, stays, history: history({ roomId: room.id, limit: 20 }).items });
-  }
-
-  // ---------- Guest operations ----------
-  function addGuest(user, b = {}) {
-    const f = {};
-    const guestName = validName(b.guestName, f);
-    if (!isDate(b.checkInDate)) f.checkInDate = 'Use a valid date';
-    if (!isDate(b.checkOutDate)) f.checkOutDate = 'Use a valid date';
-    const checkOutTime = b.checkOutTime || '12:00';
-    if (!isTime(checkOutTime)) f.checkOutTime = 'Use HH:MM';
-    check(f);
-    checkDates(b.checkInDate, b.checkOutDate);
-    const checkInNow = b.checkInNow !== false;
-    return mutate(() => {
-      const room = getRoom(b.roomId);
-      if (checkInNow) {
-        if (b.checkInDate > today()) throw new AppError(400, 'Cannot check in before the check-in date. Save as a reservation instead.', { checkInDate: 'Is in the future' });
-        if (room.status !== 'available') throw new AppError(409, `Room ${room.number} is not available (${room.status})`);
-      }
-      checkOverlap(room.id, null, b.checkInDate, b.checkOutDate);
-      const s = {
-        id: ++db.seq.stays, room_id: room.id, guest_name: guestName, phone: String(b.phone || '').trim().slice(0, 40), notes: String(b.notes || '').trim().slice(0, 500),
-        check_in_date: b.checkInDate, check_out_date: b.checkOutDate, check_out_time: checkOutTime,
-        status: checkInNow ? 'checked_in' : 'reserved', checked_in_at: checkInNow ? nowSql() : null, checked_out_at: null, created_by: user.id, created_at: nowSql(),
-      };
-      db.stays.push(s);
-      if (checkInNow) { setRoom(room, 'occupied'); log(user, room.id, s.id, 'check_in', `${guestName} checked in to room ${room.number} (until ${s.check_out_date} ${s.check_out_time})`); }
-      else log(user, room.id, s.id, 'reservation', `Reservation for ${guestName} in room ${room.number}, ${s.check_in_date} to ${s.check_out_date}`);
-      return s;
-    });
-  }
-  function checkIn(user, id) {
-    return mutate(() => {
-      const s = getStay(id);
-      if (s.status !== 'reserved') throw new AppError(409, 'This guest is not waiting to check in');
-      if (s.check_in_date > today()) throw new AppError(400, `Check-in date is ${s.check_in_date}`);
-      const room = getRoom(s.room_id);
-      if (room.status !== 'available') throw new AppError(409, `Room ${room.number} is not ready (${room.status}). Change the room or mark it clean first.`);
-      const inDate = s.check_in_date < today() ? today() : s.check_in_date;
-      if (s.check_out_date <= inDate) throw new AppError(400, 'Check-out date has passed. Edit the dates first.');
-      Object.assign(s, { status: 'checked_in', checked_in_at: nowSql(), check_in_date: inDate });
-      setRoom(room, 'occupied');
-      log(user, room.id, s.id, 'check_in', `${s.guest_name} checked in to room ${room.number}`);
-      return s;
-    });
-  }
-  function checkOut(user, id) {
-    return mutate(() => {
-      const s = getStay(id);
-      if (s.status !== 'checked_in') throw new AppError(409, 'This guest is not checked in');
-      const room = getRoom(s.room_id);
-      Object.assign(s, { status: 'checked_out', checked_out_at: nowSql() });
-      setRoom(room, 'cleaning');
-      log(user, room.id, s.id, 'check_out', `${s.guest_name} checked out of room ${room.number}. Room sent to cleaning.`);
-      return s;
-    });
-  }
-  function cancel(user, id) {
-    return mutate(() => {
-      const s = getStay(id);
-      if (s.status !== 'reserved') throw new AppError(409, 'Only reservations that have not checked in can be cancelled');
-      s.status = 'cancelled';
-      log(user, s.room_id, s.id, 'cancel', `Reservation for ${s.guest_name} in room ${getRoom(s.room_id).number} cancelled`);
-      return s;
-    });
-  }
-  function editGuest(user, id, b = {}) {
-    const f = {};
-    if (b.guestName !== undefined) validName(b.guestName, f);
-    if (b.checkInDate !== undefined && !isDate(b.checkInDate)) f.checkInDate = 'Use a valid date';
-    if (b.checkOutDate !== undefined && !isDate(b.checkOutDate)) f.checkOutDate = 'Use a valid date';
-    if (b.checkOutTime !== undefined && !isTime(b.checkOutTime)) f.checkOutTime = 'Use HH:MM';
-    check(f);
-    return mutate(() => {
-      const s = getStay(id);
-      if (!open(s)) throw new AppError(409, 'This stay is closed and cannot be edited');
-      const next = {
-        guest_name: b.guestName !== undefined ? String(b.guestName).trim() : s.guest_name,
-        phone: b.phone !== undefined ? String(b.phone).trim().slice(0, 40) : s.phone,
-        notes: b.notes !== undefined ? String(b.notes).trim().slice(0, 500) : s.notes,
-        check_in_date: b.checkInDate ?? s.check_in_date,
-        check_out_date: b.checkOutDate ?? s.check_out_date,
-        check_out_time: b.checkOutTime ?? s.check_out_time,
-      };
-      checkDates(next.check_in_date, next.check_out_date);
-      if (s.status === 'checked_in' && next.check_in_date > today()) throw new AppError(400, 'A checked-in guest cannot have a future check-in date');
-      const c = overlap(s.room_id, s.id, next.check_in_date, next.check_out_date);
-      if (c) throw new AppError(409, `Those dates clash with ${c.guest_name} (${c.check_in_date} to ${c.check_out_date})`);
-      const changes = Object.keys(next).filter((k) => (next[k] ?? '') !== (s[k] ?? ''));
-      if (!changes.length) return s;
-      const desc = changes.map((k) => `${k.replace(/_/g, ' ')}: ${s[k] || '-'} → ${next[k] || '-'}`).join('; ');
-      Object.assign(s, next);
-      log(user, s.room_id, s.id, 'edit_guest', `Room ${getRoom(s.room_id).number}, ${s.guest_name}: ${desc}`);
-      return s;
-    });
-  }
-  function move(user, id, newRoomId) {
-    return mutate(() => {
-      const s = getStay(id);
-      if (!open(s)) throw new AppError(409, 'This stay is closed');
-      const from = getRoom(s.room_id); const to = getRoom(newRoomId);
-      if (from.id === to.id) throw new AppError(400, 'Guest is already in that room');
-      if (s.status === 'checked_in') {
-        if (to.status !== 'available') throw new AppError(409, `Room ${to.number} is not available (${to.status})`);
-        checkOverlap(to.id, s.id, s.check_in_date, s.check_out_date);
-        s.room_id = to.id; setRoom(from, 'cleaning'); setRoom(to, 'occupied');
-        log(user, from.id, s.id, 'room_change', `${s.guest_name} moved from room ${from.number} to ${to.number}. Room ${from.number} sent to cleaning.`);
-        log(user, to.id, s.id, 'room_change', `${s.guest_name} moved in from room ${from.number}`);
-      } else {
-        const c = overlap(to.id, s.id, s.check_in_date, s.check_out_date);
-        if (c) throw new AppError(409, `Room ${to.number} is booked for ${c.guest_name} on those dates`);
-        s.room_id = to.id;
-        log(user, from.id, s.id, 'room_change', `Reservation for ${s.guest_name} moved from room ${from.number} to ${to.number}`);
-        log(user, to.id, s.id, 'room_change', `Reservation for ${s.guest_name} moved in from room ${from.number}`);
-      }
-      return s;
-    });
-  }
-  function roomAction(user, id, b = {}) {
-    return mutate(() => {
-      const room = getRoom(id);
-      switch (b.action) {
-        case 'mark_clean':
-          if (room.status !== 'cleaning') throw new AppError(409, `Room ${room.number} is not waiting for cleaning`);
-          setRoom(room, 'available'); log(user, room.id, null, 'mark_clean', `Room ${room.number} marked clean and available`); break;
-        case 'needs_cleaning':
-          if (room.status !== 'available') throw new AppError(409, 'Only available rooms can be sent to cleaning');
-          setRoom(room, 'cleaning'); log(user, room.id, null, 'needs_cleaning', `Room ${room.number} sent to cleaning`); break;
-        case 'start_maintenance': {
-          if (room.status === 'occupied') throw new AppError(409, `Room ${room.number} is occupied. Move or check out the guest first.`);
-          if (room.status === 'maintenance') throw new AppError(409, `Room ${room.number} is already under maintenance`);
-          const note = String(b.note || '').trim().slice(0, 200);
-          setRoom(room, 'maintenance', note || null); log(user, room.id, null, 'maintenance_start', `Room ${room.number} set to maintenance${note ? `: ${note}` : ''}`); break;
-        }
-        case 'end_maintenance': {
-          if (room.status !== 'maintenance') throw new AppError(409, `Room ${room.number} is not under maintenance`);
-          const next = b.next === 'cleaning' ? 'cleaning' : 'available';
-          setRoom(room, next); log(user, room.id, null, 'maintenance_end', `Room ${room.number} maintenance finished, now ${next === 'available' ? 'available' : 'waiting for cleaning'}`); break;
-        }
-        default: throw new AppError(400, 'Unknown action');
-      }
-      return room;
-    });
-  }
-
-  // ---------- Staff ----------
-  async function createUser(admin, b = {}) {
-    const f = {};
-    const username = String(b.username || '').trim();
-    if (!/^[a-zA-Z0-9._-]{3,30}$/.test(username)) f.username = '3–30 letters, numbers, . _ -';
-    const fullName = validName(b.fullName, f, 'fullName');
-    if (String(b.password || '').length < 6) f.password = 'At least 6 characters';
-    if (!['admin', 'reception'].includes(b.role)) f.role = 'Choose a role';
-    check(f);
-    load();
-    if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) throw new AppError(409, 'That username is taken', { username: 'Already taken' });
-    const salt = newSalt(); const password_hash = await hash(b.password, salt);
-    return publicUser(mutate(() => {
-      const u = { id: ++db.seq.users, username, full_name: fullName, salt, password_hash, role: b.role, active: 1, created_at: nowSql() };
-      db.users.push(u);
-      log(admin, null, null, 'user_create', `Created ${u.role} account "${username}" (${fullName})`);
-      return u;
-    }));
-  }
-  async function updateUser(admin, id, b = {}) {
-    if (b.password !== undefined && String(b.password).length < 6) throw new AppError(400, 'Password must be at least 6 characters', { password: 'At least 6 characters' });
-    const newHash = b.password !== undefined ? await (async () => { const salt = newSalt(); return { salt, h: await hash(b.password, salt) }; })() : null;
-    return publicUser(mutate(() => {
-      const u = db.users.find((x) => x.id === Number(id));
-      if (!u) throw new AppError(404, 'User not found');
-      const demoting = (b.role && b.role !== 'admin') || b.active === false;
-      if (u.role === 'admin' && demoting && db.users.filter((x) => x.role === 'admin' && x.active).length <= 1) throw new AppError(409, 'There must be at least one active admin');
-      if (u.id === admin.id && b.active === false) throw new AppError(409, 'You cannot deactivate your own account');
-      const changes = [];
-      if (b.role && b.role !== u.role) { u.role = b.role; changes.push(`role → ${b.role}`); }
-      if (b.active !== undefined && b.active !== !!u.active) { u.active = b.active ? 1 : 0; changes.push(b.active ? 'activated' : 'deactivated'); }
-      if (newHash) { u.salt = newHash.salt; u.password_hash = newHash.h; changes.push('password reset'); }
-      if (changes.length) log(admin, null, null, 'user_update', `Account "${u.username}": ${changes.join(', ')}`);
-      return u;
-    }));
-  }
-
-  // ---------- Session ----------
-  function currentUser() {
-    load();
-    const id = Number(localStorage.getItem(SESSION_KEY));
-    return db.users.find((u) => u.id === id && u.active) || null;
-  }
-  async function login(b = {}) {
-    load();
-    const u = db.users.find((x) => x.username.toLowerCase() === String(b.username || '').trim().toLowerCase() && x.active);
-    if (!u || (await hash(String(b.password || ''), u.salt)) !== u.password_hash) throw new AppError(401, 'Wrong username or password');
-    localStorage.setItem(SESSION_KEY, String(u.id));
-    return { user: publicUser(u) };
-  }
-
-  // ---------- Backup ----------
-  function exportData() { load(); return JSON.stringify({ app: 'hotel-front-desk', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2); }
-  function importData(admin, text) {
-    let parsed; try { parsed = JSON.parse(text); } catch { throw new AppError(400, 'That file is not a valid backup'); }
-    const d = parsed?.data;
-    if (!d || !Array.isArray(d.rooms) || !Array.isArray(d.users) || !Array.isArray(d.stays) || !Array.isArray(d.history) || !d.users.some((u) => u.role === 'admin' && u.active)) throw new AppError(400, 'That file is not a valid backup');
-    db = d; save();
-    if (!d.users.some((u) => u.id === admin.id && u.active)) localStorage.removeItem(SESSION_KEY);
-    return { ok: true };
-  }
-
-  // ---------- Router (same URLs as the server version) ----------
-  async function request(method, url, body) {
-    await init();
+  async function request(method, url, body = {}) {
     const [path, qs] = url.split('?');
-    const query = Object.fromEntries(new URLSearchParams(qs || ''));
+    const q = Object.fromEntries(new URLSearchParams(qs || ''));
     const m = (re) => path.match(re);
-    if (method === 'POST' && path === '/api/auth/login') return login(body);
-    if (method === 'POST' && path === '/api/auth/logout') { localStorage.removeItem(SESSION_KEY); return { ok: true }; }
-    const user = currentUser();
-    if (!user) throw new AppError(401, 'Please sign in');
-    const admin = () => { if (user.role !== 'admin') throw new AppError(403, 'Admins only'); };
     let r;
-    if (method === 'GET' && path === '/api/me') return { user: publicUser(user), today: today() };
-    if (method === 'GET' && path === '/api/board') return board();
-    if (method === 'GET' && (r = m(/^\/api\/rooms\/(\d+)$/))) return roomDetail(r[1]);
-    if (method === 'POST' && (r = m(/^\/api\/rooms\/(\d+)\/status$/))) return roomAction(user, r[1], body);
-    if (method === 'POST' && path === '/api/stays') return addGuest(user, body);
-    if (method === 'PATCH' && (r = m(/^\/api\/stays\/(\d+)$/))) return editGuest(user, r[1], body);
-    if (method === 'POST' && (r = m(/^\/api\/stays\/(\d+)\/(check-in|check-out|cancel|move)$/))) {
-      return { 'check-in': () => checkIn(user, r[1]), 'check-out': () => checkOut(user, r[1]), cancel: () => cancel(user, r[1]), move: () => move(user, r[1], body?.roomId) }[r[2]]();
+    if (method === 'POST' && path === '/api/auth/login') {
+      const out = await rpc('pms_login', { p_username: body.username || '', p_password: body.password || '' });
+      if (out?.error) throw new AppError(out.status || 401, out.error);
+      localStorage.setItem(TOKEN_KEY, out.token);
+      return { user: out.user };
     }
-    if (method === 'GET' && path === '/api/history') return history(query);
-    if (method === 'GET' && path === '/api/users') { admin(); load(); return db.users.map(publicUser); }
-    if (method === 'POST' && path === '/api/users') { admin(); return createUser(user, body); }
-    if (method === 'PATCH' && (r = m(/^\/api\/users\/(\d+)$/))) { admin(); return updateUser(user, r[1], body); }
-    if (method === 'GET' && path === '/api/backup') { admin(); return exportData(); }
-    if (method === 'POST' && path === '/api/backup') { admin(); return importData(user, body?.text); }
+    if (method === 'POST' && path === '/api/auth/logout') {
+      const t = localStorage.getItem(TOKEN_KEY);
+      localStorage.removeItem(TOKEN_KEY);
+      if (t) await rpc('pms_logout', { p_token: t }).catch(() => {});
+      return { ok: true };
+    }
+    if (!localStorage.getItem(TOKEN_KEY)) throw new AppError(401, 'Please sign in');
+    if (method === 'GET' && path === '/api/me') return call('me');
+    if (method === 'POST' && path === '/api/me/password') return call('my_password', body);
+    if (method === 'GET' && path === '/api/version') return call('version');
+    if (method === 'GET' && path === '/api/board') return call('board');
+    if (method === 'GET' && path === '/api/arrivals') return call('arrivals', { date: q.date });
+    if (method === 'GET' && (r = m(/^\/api\/rooms\/(\d+)$/))) return call('room', { id: Number(r[1]) });
+    if (method === 'POST' && (r = m(/^\/api\/rooms\/(\d+)\/status$/))) return mutate('room_action', { ...body, id: Number(r[1]) });
+    if (method === 'POST' && path === '/api/stays') return mutate('add_guest', body);
+    if (method === 'PATCH' && (r = m(/^\/api\/stays\/(\d+)$/))) return mutate('edit_guest', { ...body, id: Number(r[1]) });
+    if (method === 'POST' && (r = m(/^\/api\/stays\/(\d+)\/(check-in|check-out|cancel|move)$/))) {
+      const action = { 'check-in': 'check_in', 'check-out': 'check_out', cancel: 'cancel', move: 'move' }[r[2]];
+      return mutate(action, { id: Number(r[1]), roomId: body?.roomId });
+    }
+    if (method === 'GET' && path === '/api/history') return call('history', { roomId: q.roomId || '', limit: Number(q.limit) || 50, offset: Number(q.offset) || 0 });
+    if (method === 'GET' && path === '/api/users') return call('user_list');
+    if (method === 'POST' && path === '/api/users') return mutate('user_create', body);
+    if (method === 'PATCH' && (r = m(/^\/api\/users\/(\d+)$/))) return mutate('user_update', { ...body, id: Number(r[1]) });
+    if (method === 'DELETE' && (r = m(/^\/api\/users\/(\d+)$/))) return mutate('user_delete', { id: Number(r[1]) });
+    if (method === 'GET' && path === '/api/backup') return JSON.stringify(await call('export'), null, 2);
     throw new AppError(404, 'Not found');
   }
 
-  return { request, STORAGE_KEY: KEY };
+  // Poll the database version so every device updates within a few seconds.
+  function watch(onChange, everyMs = 4000) {
+    let stopped = false;
+    async function tick() {
+      if (stopped) return;
+      if (!document.hidden && localStorage.getItem(TOKEN_KEY)) {
+        try {
+          const { version } = await call('version');
+          if (lastVersion !== null && version !== lastVersion) onChange();
+          lastVersion = version;
+        } catch { /* offline: try again next tick */ }
+      }
+      setTimeout(tick, everyMs);
+    }
+    tick();
+    return () => { stopped = true; };
+  }
+
+  return { request, watch, STORAGE_KEY, shared: true };
 })();
 
 </script>
@@ -713,7 +580,8 @@ const LocalBackend = (() => {
   const STATUS_LABEL = { occupied: 'Occupied', available: 'Available', cleaning: 'Cleaning', maintenance: 'Maintenance' };
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  const state = { me: null, today: null, board: null, filter: 'all', openRoomId: null, historyOffset: 0 };
+  const state = { me: null, today: null, board: null, filter: 'all', openRoomId: null, historyOffset: 0, permLabels: {}, ciDate: null, editingUserId: null };
+  const can = (p) => !!state.me && (state.me.role === 'admin' || (state.me.permissions || []).includes(p));
 
   // ---------- Helpers ----------
   function fmtDate(iso) {
@@ -796,12 +664,13 @@ const LocalBackend = (() => {
     setTimeout(() => $('#login-form').elements.username.focus(), 0);
   }
   async function showApp() {
-    const { user, today } = await api('GET', '/api/me');
-    state.me = user; state.today = today;
+    const { user, today, permissions } = await api('GET', '/api/me');
+    state.me = user; state.today = today; state.permLabels = permissions || {};
     $('#login-view').hidden = true;
     $('#app-view').hidden = false;
     $('#who').innerHTML = `<b>${esc(user.fullName)}</b> · ${user.role === 'admin' ? 'Admin' : 'Reception'}`;
     $$('[data-admin]').forEach((n) => { n.hidden = user.role !== 'admin'; });
+    $$('[data-perm]').forEach((n) => { n.hidden = !can(n.dataset.perm); });
     switchTab('rooms');
     startLive();
   }
@@ -832,6 +701,7 @@ const LocalBackend = (() => {
     $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     $$('.page').forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
     if (name === 'rooms') loadBoard();
+    if (name === 'checkin') loadCheckinList();
     if (name === 'history') { state.historyOffset = 0; loadHistory(); }
     if (name === 'staff') loadStaff();
   }
@@ -872,7 +742,7 @@ const LocalBackend = (() => {
         <span class="room-no">${esc(s.room_number)}</span>
         <span class="meta"><b>${esc(s.guest_name)}</b>
           <small>${s.check_in_date < today ? `<span class="tag-late">Expected ${fmtDate(s.check_in_date)}</span> · ` : ''}until ${fmtDate(s.check_out_date)} · ${s.room_status !== 'available' ? `<span class="tag-late">Room ${esc(STATUS_LABEL[s.room_status].toLowerCase())}</span>` : 'Room ready'}</small></span>
-        <button class="btn btn-red btn-sm" data-checkin="${s.id}" ${s.room_status !== 'available' ? `title="Room is not ready yet"` : ''}>Check in</button>
+        ${can('checkin') ? `<button class="btn btn-red btn-sm" data-checkin="${s.id}" ${s.room_status !== 'available' ? `title="Room is not ready yet"` : ''}>Check in</button>` : ''}
       </li>`).join('') : '<li class="empty">No arrivals expected today.</li>';
 
     // Today's check-out
@@ -882,7 +752,7 @@ const LocalBackend = (() => {
         <span class="room-no">${esc(s.room_number)}</span>
         <span class="meta"><b>${esc(s.guest_name)}</b>
           <small>${s.check_out_date < today ? `<span class="tag-late">Overdue since ${fmtDate(s.check_out_date)}</span> · ` : ''}Check-out ${esc(s.check_out_time)}</small></span>
-        <button class="btn btn-blue btn-sm" data-checkout="${s.id}" data-name="${esc(s.guest_name)}" data-room="${esc(s.room_number)}">Check out</button>
+        ${can('checkout') ? `<button class="btn btn-blue btn-sm" data-checkout="${s.id}" data-name="${esc(s.guest_name)}" data-room="${esc(s.room_number)}">Check out</button>` : ''}
       </li>`).join('') : '<li class="empty">No departures today.</li>';
 
     // Room cards
@@ -983,6 +853,7 @@ const LocalBackend = (() => {
   }
 
   async function refreshAll() {
+    if (!$('#tab-checkin').hidden) await loadCheckinList();
     await loadBoard();
     if (state.openRoomId && $('#room-dialog').open) await openRoom(state.openRoomId, true);
   }
@@ -1065,18 +936,18 @@ const LocalBackend = (() => {
             <div class="muted">${fmtDate(current.check_in_date)} → ${fmtDate(current.check_out_date)}, ${esc(current.check_out_time)} · ${nights(current.check_in_date, current.check_out_date)} night(s)${current.phone ? ` · ${esc(current.phone)}` : ''}</div>
             ${current.notes ? `<div class="muted">${esc(current.notes)}</div>` : ''}
           </div>
-          <div class="actions">
+          ${can('checkout') ? `<div class="actions">
             <button class="btn btn-blue big-action" data-act="checkout" data-id="${current.id}">Check out</button>
-          </div>
+          </div>` : ''}
         </div>
-        <div class="block">
+        ${can('edit_guests') ? `<div class="block">
           <h3>Edit guest information</h3>
           ${guestForm(current, { submitLabel: 'Save changes' })}
         </div>
         <div class="block">
           <h3>Change room</h3>
           ${moveForm(current, false)}
-        </div>`);
+        </div>` : ''}`);
     }
 
     if (room.status === 'cleaning') {
@@ -1084,7 +955,7 @@ const LocalBackend = (() => {
         <div class="block">
           <h3>Housekeeping</h3>
           <div class="callout">This room is waiting for cleaning.</div>
-          <div class="actions"><button class="btn btn-green big-action" data-act="mark_clean">Mark as clean</button></div>
+          ${can('housekeeping') ? `<div class="actions"><button class="btn btn-green big-action" data-act="mark_clean">Mark as clean</button></div>` : ''}
         </div>`);
     }
 
@@ -1093,14 +964,14 @@ const LocalBackend = (() => {
         <div class="block">
           <h3>Maintenance</h3>
           <div class="callout">Not available${room.status_note ? `: ${esc(room.status_note)}` : '.'}</div>
-          <div class="actions">
+          ${can('maintenance') ? `<div class="actions">
             <button class="btn btn-green big-action" data-act="end_maintenance" data-next="available">Done, room is clean and available</button>
             <button class="btn" data-act="end_maintenance" data-next="cleaning">Done, needs cleaning</button>
-          </div>
+          </div>` : ''}
         </div>`);
     }
 
-    if (room.status === 'available') {
+    if (room.status === 'available' && can('checkin')) {
       blocks.push(`
         <div class="block">
           <h3>Add new guest</h3>
@@ -1118,25 +989,25 @@ const LocalBackend = (() => {
               <div class="res-head">
                 <div><b>${esc(s.guest_name)}</b><div class="muted">${fmtDate(s.check_in_date)} → ${fmtDate(s.check_out_date)}, ${esc(s.check_out_time)}</div></div>
                 <div class="actions">
-                  ${s.check_in_date <= state.today && room.status === 'available' ? `<button class="btn btn-red btn-sm" data-act="checkin" data-id="${s.id}">Check in</button>` : ''}
-                  <button class="btn btn-ghost btn-sm" data-act="cancel" data-id="${s.id}">Cancel reservation</button>
+                  ${s.check_in_date <= state.today && room.status === 'available' && can('checkin') ? `<button class="btn btn-red btn-sm" data-act="checkin" data-id="${s.id}">Check in</button>` : ''}
+                  ${can('edit_guests') ? `<button class="btn btn-ghost btn-sm" data-act="cancel" data-id="${s.id}">Cancel reservation</button>` : ''}
                 </div>
               </div>
-              <details><summary>Edit or change room</summary>
+              ${can('edit_guests') ? `<details><summary>Edit or change room</summary>
                 <div class="block" style="margin-top:10px">${guestForm(s, { submitLabel: 'Save changes' })}${moveForm(s, true)}</div>
-              </details>
+              </details>` : ''}
             </div>`).join('')}
         </div>`);
     }
 
-    if (room.status !== 'available' && room.status !== 'occupied') {
+    if (room.status !== 'available' && room.status !== 'occupied' && can('checkin')) {
       // still allow future reservations on a room being cleaned / repaired
       blocks.push(`
         <details class="block"><summary>Add a reservation for later</summary>
           <div style="margin-top:10px">${guestForm(null, { submitLabel: 'Save reservation', kind: 'reserve' })}</div>
         </details>`);
     }
-    if (room.status === 'occupied') {
+    if (room.status === 'occupied' && can('checkin')) {
       blocks.push(`
         <details class="block"><summary>Add a reservation for a later date</summary>
           <div style="margin-top:10px">${guestForm({ check_in_date: current ? current.check_out_date : state.today }, { submitLabel: 'Save reservation', kind: 'reserve' })}</div>
@@ -1145,14 +1016,14 @@ const LocalBackend = (() => {
 
     // Room status controls
     const statusBtns = [];
-    if (room.status === 'available') statusBtns.push(`<button class="btn btn-sm" data-act="needs_cleaning">Send to cleaning</button>`);
-    if (room.status === 'available' || room.status === 'cleaning') {
+    if (room.status === 'available' && can('housekeeping')) statusBtns.push(`<button class="btn btn-sm" data-act="needs_cleaning">Send to cleaning</button>`);
+    if ((room.status === 'available' || room.status === 'cleaning') && can('maintenance')) {
       statusBtns.push(`<span style="display:flex;gap:8px;flex:1;min-width:240px"><input id="maint-note" placeholder="Reason (optional), e.g. AC repair"><button class="btn btn-grey btn-sm" data-act="start_maintenance">Set maintenance</button></span>`);
     }
     if (statusBtns.length) blocks.push(`<div class="block"><h3>Room status</h3><div class="actions">${statusBtns.join('')}</div></div>`);
 
     // History
-    blocks.push(`
+    if (can('history')) blocks.push(`
       <div class="block">
         <h3>Recent history</h3>
         ${history.length ? `<ul class="timeline">${history.map((h) => `<li><span>${esc(h.details)}</span><small>${fmtDateTime(h.created_at)} · ${esc(h.user_name || 'system')}</small></li>`).join('')}</ul>` : '<p class="muted">No activity yet.</p>'}
@@ -1240,48 +1111,164 @@ const LocalBackend = (() => {
   $('#history-room').addEventListener('change', () => { state.historyOffset = 0; loadHistory(); });
   $('#history-more').addEventListener('click', () => loadHistory(true));
 
+  // ---------- Check-in list ----------
+  async function loadCheckinList() {
+    const input = $('#ci-date');
+    if (!state.ciDate) state.ciDate = state.today;
+    input.value = state.ciDate;
+    try {
+      const { date, today, items } = await api('GET', `/api/arrivals?date=${encodeURIComponent(state.ciDate)}`);
+      state.today = today;
+      const waiting = items.filter((s) => s.status === 'reserved');
+      const arrived = items.filter((s) => s.status !== 'reserved');
+      $('#ci-total').textContent = items.length;
+      $('#ci-waiting').textContent = waiting.length;
+      $('#ci-arrived').textContent = arrived.length;
+      const d = new Date(date + 'T12:00:00');
+      $('#ci-sub').textContent = `${date === today ? 'Today, ' : ''}${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`;
+      $('#ci-body').innerHTML = items.length ? items.map((s) => {
+        const isWaiting = s.status === 'reserved';
+        const late = isWaiting && s.check_in_date < date;
+        let status;
+        if (!isWaiting) status = `<span class="ci-done">✓ Arrived</span>`;
+        else if (date > today) status = '<span class="muted">Expected</span>';
+        else if (s.room_status !== 'available') status = `<span class="ci-late">Room ${esc(STATUS_LABEL[s.room_status].toLowerCase())}</span>${can('edit_guests') || can('housekeeping') ? ` <button class="btn btn-sm" data-open-room="${s.room_id}">Open room</button>` : ''}`;
+        else status = can('checkin') ? `<button class="btn btn-red btn-sm" data-checkin="${s.id}">Check in</button>` : '<span class="muted">Waiting</span>';
+        return `<tr class="${isWaiting ? '' : 'arrived'}">
+          <td><span class="ci-room">${esc(s.room_number)}</span><div class="muted" style="font-size:12px">${esc(s.room_type)}</div></td>
+          <td class="ci-guest"><b>${esc(s.guest_name)}</b>${late ? `<span class="ci-late">Expected ${fmtDate(s.check_in_date)} (late)</span>` : ''}</td>
+          <td class="nowrap">${nights(s.check_in_date, s.check_out_date)} night(s)<div class="muted" style="font-size:12.5px">until ${fmtDate(s.check_out_date)}, ${esc(s.check_out_time)}</div></td>
+          <td class="nowrap">${esc(s.phone || '–')}</td>
+          <td>${esc(s.notes || '')}</td>
+          <td class="nowrap">${status}</td>
+        </tr>`;
+      }).join('') : `<tr><td colspan="6" class="muted">No guests expected on this day.</td></tr>`;
+    } catch (e) { if (!e.silent) $('#ci-body').innerHTML = `<tr><td colspan="6" class="form-error">${esc(e.message)}</td></tr>`; }
+  }
+  $('#ci-date').addEventListener('change', (e) => { if (e.target.value) { state.ciDate = e.target.value; loadCheckinList(); } });
+  $('#ci-prev').addEventListener('click', () => { state.ciDate = addDays(state.ciDate || state.today, -1); loadCheckinList(); });
+  $('#ci-next').addEventListener('click', () => { state.ciDate = addDays(state.ciDate || state.today, 1); loadCheckinList(); });
+  $('#ci-today').addEventListener('click', () => { state.ciDate = state.today; loadCheckinList(); });
+  $('#ci-print').addEventListener('click', () => window.print());
+  $('#ci-body').addEventListener('click', (e) => { const b = e.target.closest('[data-open-room]'); if (b) openRoom(Number(b.dataset.openRoom)); });
+
   // ---------- Staff ----------
+  let staffCache = [];
   async function loadStaff() {
     const tb = $('#staff-body');
     try {
-      const users = await api('GET', '/api/users');
-      tb.innerHTML = users.map((u) => `
-        <tr>
-          <td>${esc(u.fullName)}</td><td>${esc(u.username)}</td>
+      if (!state.permLabels || !Object.keys(state.permLabels).length) state.permLabels = (await api('GET', '/api/me')).permissions || {};
+      staffCache = await api('GET', '/api/users');
+      tb.innerHTML = staffCache.map((u) => `
+        <tr class="${u.id === state.editingUserId ? 'editing' : ''}">
+          <td><b>${esc(u.fullName)}</b>${u.title ? `<div class="muted" style="font-size:12.5px">${esc(u.title)}</div>` : ''}</td>
+          <td>${esc(u.username)}</td>
           <td><span class="badge ${u.role === 'admin' ? 'admin' : ''}">${u.role === 'admin' ? 'Admin' : 'Reception'}</span></td>
+          <td>${u.role === 'admin' ? '<span class="muted">Everything</span>' : `<div class="perm-chips">${u.permissions.length ? u.permissions.map((p) => `<span class="badge">${esc(shortPerm(p))}</span>`).join('') : '<span class="muted">View only</span>'}</div>`}</td>
           <td>${u.active ? 'Active' : '<span class="badge off">Disabled</span>'}</td>
-          <td class="nowrap"><div class="actions">
-            <button class="btn btn-sm btn-ghost" data-user="${u.id}" data-uact="role" data-role="${u.role === 'admin' ? 'reception' : 'admin'}">Make ${u.role === 'admin' ? 'reception' : 'admin'}</button>
-            <button class="btn btn-sm btn-ghost" data-user="${u.id}" data-uact="active" data-active="${!u.active}">${u.active ? 'Disable' : 'Enable'}</button>
-            <button class="btn btn-sm btn-ghost" data-user="${u.id}" data-uact="password">Reset password</button>
-          </div></td>
-        </tr>
-        <tr hidden data-pw-row="${u.id}"><td colspan="5">
-          <form class="actions" data-pw="${u.id}" novalidate><input name="password" type="password" placeholder="New password (min 6)" autocomplete="new-password" style="max-width:260px"><button class="btn btn-sm btn-primary">Set password</button></form>
-        </td></tr>`).join('');
-    } catch (e) { if (!e.silent) tb.innerHTML = `<tr><td colspan="5" class="form-error">${esc(e.message)}</td></tr>`; }
+          <td class="nowrap"><button class="btn btn-sm" data-edit-user="${u.id}">Edit</button></td>
+        </tr>`).join('');
+      renderPermBoxes();
+      if (!state.editingUserId) resetStaffForm();
+    } catch (e) { if (!e.silent) tb.innerHTML = `<tr><td colspan="6" class="form-error">${esc(e.message)}</td></tr>`; }
   }
-  $('#staff-body').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-uact]');
-    if (!b) return;
-    const id = b.dataset.user;
-    if (b.dataset.uact === 'password') { const row = $(`[data-pw-row="${id}"]`); row.hidden = !row.hidden; return; }
-    const body = b.dataset.uact === 'role' ? { role: b.dataset.role } : { active: b.dataset.active === 'true' };
-    run(b, async () => { await api('PATCH', `/api/users/${id}`, body); toast('Account updated'); await loadStaff(); });
-  });
-  $('#staff-body').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const f = e.target;
-    run($('button', f), async () => { await api('PATCH', `/api/users/${f.dataset.pw}`, { password: f.elements.password.value }); toast('Password changed'); f.reset(); f.closest('tr').hidden = true; });
+  const SHORT = { checkin: 'Check-in', checkout: 'Check-out', edit_guests: 'Edit guests', housekeeping: 'Housekeeping', maintenance: 'Maintenance', history: 'History' };
+  const shortPerm = (p) => SHORT[p] || p;
+
+  function renderPermBoxes(selected) {
+    const list = $('#staff-perms-list');
+    const keys = Object.keys(state.permLabels);
+    const sel = new Set(selected || [...list.querySelectorAll('input:checked')].map((i) => i.value).concat(list.children.length ? [] : keys));
+    list.innerHTML = keys.map((k) => `<label class="check"><input type="checkbox" name="perm" value="${k}" ${sel.has(k) ? 'checked' : ''}> ${esc(state.permLabels[k])}</label>`).join('');
+    syncRoleUI();
+  }
+  function syncRoleUI() {
+    const f = $('#staff-form');
+    const isAdmin = f.elements.role.value === 'admin';
+    $('#staff-perms').disabled = isAdmin;
+    $('.perms-admin-note', f).hidden = !isAdmin;
+    if (isAdmin) $$('#staff-perms-list input').forEach((i) => { i.checked = true; });
+  }
+  $('#staff-form').elements.role.addEventListener('change', syncRoleUI);
+
+  function resetStaffForm() {
+    const f = $('#staff-form');
+    state.editingUserId = null;
+    f.reset(); clearErrors(f);
+    f.elements.id.value = '';
+    $('#staff-form-title').textContent = 'Add employee';
+    $('#staff-pw-label').textContent = 'Password';
+    $('#staff-submit').textContent = 'Create account';
+    $('#staff-cancel').hidden = true; $('#staff-delete').hidden = true; $('#staff-active-wrap').hidden = true;
+    renderPermBoxes(Object.keys(state.permLabels));
+    $$('#staff-body tr').forEach((r) => r.classList.remove('editing'));
+  }
+  function editStaff(id) {
+    const u = staffCache.find((x) => x.id === id);
+    if (!u) return;
+    const f = $('#staff-form');
+    clearErrors(f);
+    state.editingUserId = id;
+    f.elements.id.value = id;
+    f.elements.fullName.value = u.fullName;
+    f.elements.title.value = u.title || '';
+    f.elements.username.value = u.username;
+    f.elements.password.value = '';
+    f.elements.role.value = u.role;
+    f.elements.active.checked = u.active;
+    $('#staff-form-title').textContent = `Edit ${u.fullName}`;
+    $('#staff-pw-label').textContent = 'New password (leave empty to keep)';
+    $('#staff-submit').textContent = 'Save changes';
+    $('#staff-cancel').hidden = false;
+    const self = u.id === state.me.id;
+    $('#staff-delete').hidden = self;
+    $('#staff-active-wrap').hidden = self;
+    renderPermBoxes(u.permissions);
+    $$('#staff-body tr').forEach((r) => r.classList.toggle('editing', r.querySelector(`[data-edit-user="${id}"]`) !== null));
+    f.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    f.elements.fullName.focus();
+  }
+  $('#staff-body').addEventListener('click', (e) => { const b = e.target.closest('[data-edit-user]'); if (b) editStaff(Number(b.dataset.editUser)); });
+  $('#staff-new').addEventListener('click', () => { resetStaffForm(); $('#staff-form').elements.fullName.focus(); });
+  $('#staff-cancel').addEventListener('click', resetStaffForm);
+  $('#staff-delete').addEventListener('click', (e) => {
+    const b = e.currentTarget;
+    const u = staffCache.find((x) => x.id === state.editingUserId);
+    if (!u || !confirmInline(b, `Remove ${u.fullName}?`)) return;
+    run(b, async () => { await api('DELETE', `/api/users/${u.id}`); toast(`${u.fullName} removed`); state.editingUserId = null; await loadStaff(); });
   });
   $('#staff-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const f = e.currentTarget;
-    run($('button[type=submit]', f), async () => {
-      const u = await api('POST', '/api/users', formData(f));
-      toast(`Account created for ${u.fullName}`);
-      f.reset();
+    const d = {
+      fullName: f.elements.fullName.value, title: f.elements.title.value, username: f.elements.username.value,
+      password: f.elements.password.value, role: f.elements.role.value,
+      permissions: $$('#staff-perms-list input:checked').map((i) => i.value),
+    };
+    run($('#staff-submit'), async () => {
+      if (state.editingUserId) {
+        const u = await api('PATCH', `/api/users/${state.editingUserId}`, { ...d, active: $('#staff-active-wrap').hidden ? undefined : f.elements.active.checked });
+        toast(`Saved ${u.fullName}`);
+        if (u.id === state.me.id) { state.me = { ...state.me, ...u }; $('#who').innerHTML = `<b>${esc(u.fullName)}</b> · Admin`; }
+      } else {
+        const u = await api('POST', '/api/users', d);
+        toast(`Account created for ${u.fullName}`);
+      }
+      state.editingUserId = null;
       await loadStaff();
+    }, f);
+  });
+
+  // ---------- My password ----------
+  const pwDlg = $('#pw-dialog');
+  $('#my-password').addEventListener('click', () => { $('#pw-form').reset(); clearErrors($('#pw-form')); pwDlg.showModal(); });
+  $('[data-close]', pwDlg).addEventListener('click', () => pwDlg.close());
+  $('#pw-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    run($('button[type=submit]', f), async () => {
+      await api('POST', '/api/me/password', formData(f));
+      pwDlg.close(); toast('Password changed');
     }, f);
   });
 
@@ -1295,29 +1282,11 @@ const LocalBackend = (() => {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast('Backup downloaded');
   }));
-  let pendingBackup = null;
-  $('#backup-file').addEventListener('change', (e) => {
-    pendingBackup = e.target.files[0] || null;
-    e.target.value = '';
-    const btn = $('#backup-restore');
-    if (pendingBackup) { btn.dataset.armed = '1'; btn.textContent = 'Tap again to replace ALL data'; btn.classList.add('btn-red'); }
-  });
-  $('#backup-restore').addEventListener('click', (e) => {
-    const btn = e.currentTarget;
-    if (!(pendingBackup && btn.dataset.armed === '1')) { $('#backup-file').click(); return; }
-    delete btn.dataset.armed; btn.textContent = 'Restore from backup…'; btn.classList.remove('btn-red');
-    const file = pendingBackup; pendingBackup = null;
-    run(btn, async () => {
-      await api('POST', '/api/backup', { text: await file.text() });
-      toast('Backup restored');
-      await api('GET', '/api/me').then(showApp).catch(() => showLogin());
-    });
-  });
-
   // ---------- Live updates ----------
-  let pollTimer = null; let storageHandler = null;
+  let pollTimer = null; let storageHandler = null; let stopWatch = null;
   function onExternalChange() {
     if (!$('#tab-rooms').hidden) loadBoard();
+    if (!$('#tab-checkin').hidden) loadCheckinList();
     const typing = dlg.open && dlg.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
     if (dlg.open && state.openRoomId && !typing) openRoom(state.openRoomId, true);
   }
@@ -1325,12 +1294,14 @@ const LocalBackend = (() => {
     stopLive();
     storageHandler = (e) => { if (e.key === LocalBackend.STORAGE_KEY) onExternalChange(); };
     window.addEventListener('storage', storageHandler);
+    if (LocalBackend.watch) stopWatch = LocalBackend.watch(onExternalChange);
     $('#live').classList.add('on');
     pollTimer = setInterval(() => { if (!$('#tab-rooms').hidden && !document.hidden) loadBoard(); }, 60000);
   }
   function stopLive() {
     if (storageHandler) window.removeEventListener('storage', storageHandler);
     storageHandler = null;
+    if (stopWatch) stopWatch(); stopWatch = null;
     clearInterval(pollTimer);
     $('#live')?.classList.remove('on');
   }
