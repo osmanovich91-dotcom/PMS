@@ -1,0 +1,107 @@
+// Database setup: schema, migrations, and seed data (SQLite via node:sqlite).
+const { DatabaseSync } = require('node:sqlite');
+const path = require('node:path');
+const fs = require('node:fs');
+const bcrypt = require('bcryptjs');
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  full_name     TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  role          TEXT NOT NULL CHECK (role IN ('admin','reception')),
+  active        INTEGER NOT NULL DEFAULT 1,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token      TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS rooms (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  number     TEXT NOT NULL UNIQUE,
+  room_type  TEXT NOT NULL DEFAULT 'Double',
+  status     TEXT NOT NULL CHECK (status IN ('available','occupied','cleaning','maintenance')),
+  status_note TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- A stay is one guest booking. reserved -> checked_in -> checked_out (or cancelled).
+CREATE TABLE IF NOT EXISTS stays (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  room_id         INTEGER NOT NULL REFERENCES rooms(id),
+  guest_name      TEXT NOT NULL,
+  phone           TEXT,
+  notes           TEXT,
+  check_in_date   TEXT NOT NULL,          -- YYYY-MM-DD
+  check_out_date  TEXT NOT NULL,          -- YYYY-MM-DD
+  check_out_time  TEXT NOT NULL DEFAULT '12:00', -- HH:MM
+  status          TEXT NOT NULL CHECK (status IN ('reserved','checked_in','checked_out','cancelled')),
+  checked_in_at   TEXT,
+  checked_out_at  TEXT,
+  created_by      INTEGER REFERENCES users(id),
+  created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_stays_room_status ON stays(room_id, status);
+CREATE INDEX IF NOT EXISTS idx_stays_dates ON stays(check_in_date, check_out_date);
+
+-- Audit trail: every room transaction and who did it.
+CREATE TABLE IF NOT EXISTS history (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  room_id    INTEGER REFERENCES rooms(id),
+  stay_id    INTEGER REFERENCES stays(id),
+  user_id    INTEGER REFERENCES users(id),
+  action     TEXT NOT NULL,
+  details    TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_history_room ON history(room_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_history_created ON history(created_at);
+`;
+
+const ROOM_NUMBERS = [
+  ...Array.from({ length: 10 }, (_, i) => String(101 + i)),
+  ...Array.from({ length: 10 }, (_, i) => String(201 + i)),
+];
+
+function openDb(file) {
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
+  db.exec(SCHEMA);
+  seed(db);
+  return db;
+}
+
+function seed(db) {
+  const roomCount = db.prepare('SELECT COUNT(*) AS n FROM rooms').get().n;
+  if (roomCount === 0) {
+    const ins = db.prepare("INSERT INTO rooms (number, room_type, status) VALUES (?, ?, 'available')");
+    ROOM_NUMBERS.forEach((n, i) => ins.run(n, i % 5 === 4 ? 'Suite' : i % 2 ? 'Twin' : 'Double'));
+  }
+  const userCount = db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
+  if (userCount === 0) {
+    const pw = process.env.ADMIN_PASSWORD || 'admin123';
+    db.prepare("INSERT INTO users (username, full_name, password_hash, role) VALUES (?, ?, ?, 'admin')")
+      .run(process.env.ADMIN_USERNAME || 'admin', 'Hotel Owner', bcrypt.hashSync(pw, 10));
+  }
+}
+
+// Run fn inside a transaction; roll back on any thrown error.
+function tx(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+module.exports = { openDb, tx, ROOM_NUMBERS };

@@ -1,0 +1,19 @@
+{
+  "name": "hotel-front-desk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Simple front-desk management system for a 20-room boutique hotel",
+  "main": "src/server.js",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning --watch src/server.js",
+    "seed-demo": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/seed-demo.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.0",
+    "express": "^4.21.0",
+    "zod": "^4.0.0"
+  }
+}

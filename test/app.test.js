@@ -1,0 +1,148 @@
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { openDb } = require('../src/db');
+const { createApp } = require('../src/app');
+
+let server, base, today = '2026-12-16';
+const jar = {};
+
+async function call(who, method, url, body) {
+  const res = await fetch(base + url, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(jar[who] ? { Cookie: jar[who] } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const set = res.headers.get('set-cookie');
+  if (set) jar[who] = set.split(';')[0];
+  return { status: res.status, body: await res.json().catch(() => null) };
+}
+const roomId = (board, number) => board.rooms.find((r) => r.number === number).id;
+
+before(async () => {
+  const db = openDb(':memory:');
+  const app = createApp(db, { today: () => today });
+  await new Promise((r) => { server = app.listen(0, r); });
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => server.close());
+
+test('requires login and rejects bad passwords', async () => {
+  assert.equal((await call('anon', 'GET', '/api/board')).status, 401);
+  assert.equal((await call('anon', 'POST', '/api/auth/login', { username: 'admin', password: 'nope' })).status, 401);
+  const ok = await call('admin', 'POST', '/api/auth/login', { username: 'admin', password: 'admin123' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.user.role, 'admin');
+});
+
+test('board shows 20 rooms, all available', async () => {
+  const { body } = await call('admin', 'GET', '/api/board');
+  assert.equal(body.rooms.length, 20);
+  assert.deepEqual(body.summary, { total: 20, occupied: 0, available: 20, cleaning: 0, maintenance: 0 });
+});
+
+test('admin creates reception account; reception cannot manage staff', async () => {
+  const c = await call('admin', 'POST', '/api/users', { username: 'sara', fullName: 'Sara Ali', password: 'secret1', role: 'reception' });
+  assert.equal(c.status, 200);
+  const bad = await call('admin', 'POST', '/api/users', { username: 'x', fullName: 'X', password: '1', role: 'reception' });
+  assert.equal(bad.status, 400);
+  assert.ok(bad.body.fields.username && bad.body.fields.password);
+  assert.equal((await call('sara', 'POST', '/api/auth/login', { username: 'sara', password: 'secret1' })).status, 200);
+  assert.equal((await call('sara', 'GET', '/api/users')).status, 403);
+});
+
+test('full guest lifecycle: check-in → red, check-out → blue, mark clean → green', async () => {
+  let { body: board } = await call('sara', 'GET', '/api/board');
+  const r101 = roomId(board, '101');
+  const add = await call('sara', 'POST', '/api/stays', { roomId: r101, guestName: 'Ahmed Mohamed', checkInDate: '2026-12-16', checkOutDate: '2026-12-17', checkOutTime: '11:00', checkInNow: true });
+  assert.equal(add.status, 200, JSON.stringify(add.body));
+  ({ body: board } = await call('sara', 'GET', '/api/board'));
+  const room = board.rooms.find((r) => r.id === r101);
+  assert.equal(room.status, 'occupied');
+  assert.equal(room.currentStay.guest_name, 'Ahmed Mohamed');
+  assert.equal(board.summary.occupied, 1);
+
+  // Can't double-book an occupied room
+  const dup = await call('sara', 'POST', '/api/stays', { roomId: r101, guestName: 'Someone Else', checkInDate: '2026-12-16', checkOutDate: '2026-12-18', checkInNow: true });
+  assert.equal(dup.status, 409);
+
+  // Edit guest
+  const ed = await call('sara', 'PATCH', `/api/stays/${add.body.id}`, { guestName: 'Ahmed M. Mohamed', checkOutDate: '2026-12-16' });
+  assert.equal(ed.status, 400, 'checkout must be after checkin');
+  assert.equal((await call('sara', 'PATCH', `/api/stays/${add.body.id}`, { guestName: 'Ahmed M. Mohamed' })).status, 200);
+
+  // Today's departures appear when the date arrives
+  today = '2026-12-17';
+  ({ body: board } = await call('sara', 'GET', '/api/board'));
+  assert.equal(board.departures.length, 1);
+  assert.equal(board.departures[0].check_out_time, '11:00');
+
+  const out = await call('sara', 'POST', `/api/stays/${add.body.id}/check-out`);
+  assert.equal(out.status, 200);
+  ({ body: board } = await call('sara', 'GET', '/api/board'));
+  assert.equal(board.rooms.find((r) => r.id === r101).status, 'cleaning');
+
+  assert.equal((await call('sara', 'POST', `/api/rooms/${r101}/status`, { action: 'mark_clean' })).status, 200);
+  ({ body: board } = await call('sara', 'GET', '/api/board'));
+  assert.equal(board.rooms.find((r) => r.id === r101).status, 'available');
+});
+
+test('reservation shows in today check-ins and can be checked in', async () => {
+  let { body: board } = await call('sara', 'GET', '/api/board');
+  const r102 = roomId(board, '102');
+  const res = await call('sara', 'POST', '/api/stays', { roomId: r102, guestName: 'Lina Hassan', checkInDate: '2026-12-18', checkOutDate: '2026-12-20', checkInNow: false });
+  assert.equal(res.status, 200);
+  ({ body: board } = await call('sara', 'GET', '/api/board'));
+  assert.equal(board.arrivals.length, 0);
+  assert.equal((await call('sara', 'POST', `/api/stays/${res.body.id}/check-in`)).status, 400, 'too early');
+  // overlapping reservation blocked
+  assert.equal((await call('sara', 'POST', '/api/stays', { roomId: r102, guestName: 'Clash Guest', checkInDate: '2026-12-19', checkOutDate: '2026-12-21', checkInNow: false })).status, 409);
+  today = '2026-12-18';
+  ({ body: board } = await call('sara', 'GET', '/api/board'));
+  assert.equal(board.arrivals.length, 1);
+  assert.equal(board.arrivals[0].room_number, '102');
+  assert.equal((await call('sara', 'POST', `/api/stays/${res.body.id}/check-in`)).status, 200);
+  ({ body: board } = await call('sara', 'GET', '/api/board'));
+  assert.equal(board.rooms.find((r) => r.id === r102).status, 'occupied');
+  assert.equal(board.arrivals.length, 0);
+});
+
+test('room change moves guest and sends old room to cleaning', async () => {
+  let { body: board } = await call('sara', 'GET', '/api/board');
+  const stay = board.rooms.find((r) => r.number === '102').currentStay;
+  const r103 = roomId(board, '103');
+  assert.equal((await call('sara', 'POST', `/api/stays/${stay.id}/move`, { roomId: r103 })).status, 200);
+  ({ body: board } = await call('sara', 'GET', '/api/board'));
+  assert.equal(board.rooms.find((r) => r.number === '102').status, 'cleaning');
+  assert.equal(board.rooms.find((r) => r.number === '103').status, 'occupied');
+  assert.equal(board.rooms.find((r) => r.number === '103').currentStay.guest_name, 'Lina Hassan');
+});
+
+test('maintenance: cannot set on occupied room; returns to green or cleaning', async () => {
+  const { body: board } = await call('sara', 'GET', '/api/board');
+  assert.equal((await call('sara', 'POST', `/api/rooms/${roomId(board, '103')}/status`, { action: 'start_maintenance' })).status, 409);
+  const r104 = roomId(board, '104');
+  assert.equal((await call('sara', 'POST', `/api/rooms/${r104}/status`, { action: 'start_maintenance', note: 'AC repair' })).status, 200);
+  const blocked = await call('sara', 'POST', '/api/stays', { roomId: r104, guestName: 'Test Guest', checkInDate: today, checkOutDate: '2026-12-25', checkInNow: true });
+  assert.equal(blocked.status, 409);
+  const done = await call('sara', 'POST', `/api/rooms/${r104}/status`, { action: 'end_maintenance', next: 'available' });
+  assert.equal(done.body.status, 'available');
+});
+
+test('history records who did what', async () => {
+  const { body } = await call('admin', 'GET', '/api/history?limit=100');
+  const actions = body.items.map((h) => h.action);
+  for (const a of ['check_in', 'check_out', 'mark_clean', 'room_change', 'reservation', 'maintenance_start', 'maintenance_end', 'edit_guest', 'user_create']) {
+    assert.ok(actions.includes(a), `missing ${a}`);
+  }
+  const checkIn = body.items.find((h) => h.action === 'check_in');
+  assert.equal(checkIn.user_name, 'Sara Ali');
+});
+
+test('cannot disable the last admin; disabled staff are logged out', async () => {
+  const { body: users } = await call('admin', 'GET', '/api/users');
+  const admin = users.find((u) => u.username === 'admin');
+  const sara = users.find((u) => u.username === 'sara');
+  assert.equal((await call('admin', 'PATCH', `/api/users/${admin.id}`, { role: 'reception' })).status, 409);
+  assert.equal((await call('admin', 'PATCH', `/api/users/${sara.id}`, { active: false })).status, 200);
+  assert.equal((await call('sara', 'GET', '/api/board')).status, 401);
+});
