@@ -34,6 +34,12 @@
   const curLabel = (c) => (CURRENCIES.find(([k]) => k === c) || [c, c])[1];
   const fmtNum = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const fmtUsd = (n) => `${fmtNum(n)} USD`;
+  // Taxes & charges added on top of the reservation price.
+  const TAX_RATE = 0.27;
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const taxOf = (n) => r2(Number(n || 0) * TAX_RATE);
+  const finalOf = (n) => r2(Number(n || 0) + taxOf(n));
+  const priceBreakdown = (n) => `Price ${fmtUsd(n)} + taxes & charges ${fmtUsd(taxOf(n))} = <b>${fmtUsd(finalOf(n))}</b>`;
   // "200 USD + 5,000 EGP"
   function paidSummary(payments) {
     if (!payments || !payments.length) return '';
@@ -60,6 +66,12 @@
       amount: $('[name=payAmount]', r).value.trim(), currency: $('[name=payCurrency]', r).value, note: $('[name=payNote]', r).value.trim(),
     })).filter((p) => p.amount !== '');
   }
+  document.addEventListener('input', (e) => {
+    if (e.target.name !== 'amountUsd') return;
+    const hint = e.target.closest('label')?.querySelector('.tax-hint');
+    const v = Number(e.target.value);
+    if (hint) hint.innerHTML = v > 0 ? priceBreakdown(v) : `+ ${TAX_RATE * 100}% taxes & charges`;
+  });
   document.addEventListener('click', (e) => {
     const add = e.target.closest('[data-add-pay]');
     if (add) { add.closest('form').querySelector('.pay-rows').insertAdjacentHTML('beforeend', payRow()); return; }
@@ -215,7 +227,7 @@
       <li>
         <span class="room-no">${s.room_number ? esc(s.room_number) : '–'}</span>
         <span class="meta"><b>${esc(s.guest_name)}</b>
-          <small>${s.check_in_date < today ? `<span class="tag-late">Expected ${fmtDate(s.check_in_date)}</span> · ` : ''}until ${fmtDate(s.check_out_date)} · ${!s.room_number ? '<span class="no-room">No room yet</span>' : s.room_status !== 'available' ? `<span class="tag-late">Room ${esc(STATUS_LABEL[s.room_status].toLowerCase())}</span>` : 'Room ready'}${s.amount_usd ? ` · ${fmtUsd(s.amount_usd)}` : ''}</small></span>
+          <small>${s.check_in_date < today ? `<span class="tag-late">Expected ${fmtDate(s.check_in_date)}</span> · ` : ''}until ${fmtDate(s.check_out_date)} · ${!s.room_number ? '<span class="no-room">No room yet</span>' : s.room_status !== 'available' ? `<span class="tag-late">Room ${esc(STATUS_LABEL[s.room_status].toLowerCase())}</span>` : 'Room ready'}${s.amount_usd ? ` · ${fmtUsd(finalOf(s.amount_usd))}` : ''}</small></span>
         ${can('checkin') ? `<button class="btn btn-red btn-sm" data-checkin="${s.id}">Check in</button>` : ''}
       </li>`).join('') : '<li class="empty">No arrivals expected today.</li>';
 
@@ -365,7 +377,8 @@
           <label>Notes (optional) <input name="notes" value="${esc(s?.notes)}"></label>
         </div>
         <div class="row">
-          <label>Reservation amount (USD) <input name="amountUsd" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 250" value="${s?.amount_usd ? esc(s.amount_usd) : ''}"></label>
+          <label>Reservation price before taxes (USD) <input name="amountUsd" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 250" value="${s?.amount_usd ? esc(s.amount_usd) : ''}">
+            <span class="muted tax-hint" style="font-weight:500">${s?.amount_usd ? priceBreakdown(s.amount_usd) : `+ ${TAX_RATE * 100}% taxes & charges`}</span></label>
           ${roomSelect ? `<label>Room <select name="roomId"><option value="">Assign at check-in</option>${(state.board?.rooms || []).map((r) => `<option value="${r.id}">Room ${esc(r.number)} · ${esc(r.room_type)} (${STATUS_LABEL[r.status].toLowerCase()})</option>`).join('')}</select></label>` : ''}
         </div>
         ${withCheckInChoice ? `<details class="pay-block"><summary>Payment received now (optional, for "Check in now")</summary><div class="form" style="margin-top:10px">${paymentRowsHtml()}</div></details>` : ''}
@@ -409,7 +422,8 @@
             <div class="room-guest">${esc(current.guest_name)}</div>
             <div class="muted">${fmtDate(current.check_in_date)} → ${fmtDate(current.check_out_date)}, ${esc(current.check_out_time)} · ${nights(current.check_in_date, current.check_out_date)} night(s)${current.phone ? ` · ${esc(current.phone)}` : ''}</div>
             ${current.notes ? `<div class="muted">${esc(current.notes)}</div>` : ''}
-            <div style="margin-top:6px">Total: <span class="money">${current.amount_usd ? fmtUsd(current.amount_usd) : '–'}</span> · Paid: <span class="money">${paidSummary(current.payments) || 'nothing yet'}</span></div>
+            <div style="margin-top:6px">${current.amount_usd ? `Price ${fmtUsd(current.amount_usd)} · Taxes & charges ${fmtUsd(taxOf(current.amount_usd))} · Final total: <span class="money">${fmtUsd(finalOf(current.amount_usd))}</span>` : 'Total: –'}</div>
+            <div>Paid: <span class="money">${paidSummary(current.payments) || 'nothing yet'}</span></div>
           </div>
           ${current.payments?.length ? `<ul class="paid-list">${current.payments.map((p) => `<li><span>${fmtNum(p.amount)} ${esc(curLabel(p.currency))}${p.note ? ` · ${esc(p.note)}` : ''}</span><small class="muted">${fmtDateTime(p.created_at)} · ${esc(p.user_name || '')}</small></li>`).join('')}</ul>` : ''}
           ${can('checkin') || can('checkout') ? `<details><summary>Add a payment</summary>
@@ -469,7 +483,7 @@
           ${reservations.map((s) => `
             <div class="res">
               <div class="res-head">
-                <div><b>${esc(s.guest_name)}</b><div class="muted">${fmtDate(s.check_in_date)} → ${fmtDate(s.check_out_date)}, ${esc(s.check_out_time)}${s.amount_usd ? ` · ${fmtUsd(s.amount_usd)}` : ''}</div></div>
+                <div><b>${esc(s.guest_name)}</b><div class="muted">${fmtDate(s.check_in_date)} → ${fmtDate(s.check_out_date)}, ${esc(s.check_out_time)}${s.amount_usd ? ` · ${fmtUsd(finalOf(s.amount_usd))} incl. taxes` : ''}</div></div>
                 <div class="actions">
                   ${s.check_in_date <= state.today && room.status === 'available' && can('checkin') ? `<button class="btn btn-red btn-sm" data-act="checkin" data-id="${s.id}">Check in</button>` : ''}
                   ${can('edit_guests') ? `<button class="btn btn-ghost btn-sm" data-act="cancel" data-id="${s.id}">Cancel reservation</button>` : ''}
@@ -604,7 +618,11 @@
         </label>
         ${assigned && !assignedOk ? `<p class="ci-late" style="margin:-6px 0 0">Reserved room ${esc(assigned.number)} is ${esc(STATUS_LABEL[assigned.status].toLowerCase())}. Choose another room.</p>` : ''}
         ${!free.length ? '<p class="form-error">No room is available right now. Mark a room clean first.</p>' : ''}
-        <div class="total-box"><span class="label">Total amount</span><span class="amount">${s.amount_usd ? fmtUsd(s.amount_usd) : '–'}</span></div>
+        <div class="totals">
+          <div class="t-row"><span>Total price</span><span>${s.amount_usd ? fmtUsd(s.amount_usd) : '–'}</span></div>
+          <div class="t-row"><span>Taxes & charges (${TAX_RATE * 100}%)</span><span>${s.amount_usd ? fmtUsd(taxOf(s.amount_usd)) : '–'}</span></div>
+          <div class="total-box"><span class="label">Final payment total</span><span class="amount">${s.amount_usd ? fmtUsd(finalOf(s.amount_usd)) : '–'}</span></div>
+        </div>
         ${s.payments?.length ? `<div class="muted">Already paid: <span class="money">${paidSummary(s.payments)}</span></div>` : ''}
         ${paymentRowsHtml()}
         <p class="form-error" role="alert"></p>
@@ -866,7 +884,7 @@
           <td>${s.room_number ? `<span class="ci-room">${esc(s.room_number)}</span><div class="muted" style="font-size:12px">${esc(s.room_type)}${isWaiting && s.room_status !== 'available' ? ` · <span class="ci-late">${esc(STATUS_LABEL[s.room_status].toLowerCase())}</span>` : ''}</div>` : '<span class="no-room">No room yet</span>'}</td>
           <td class="ci-guest"><b>${esc(s.guest_name)}</b>${late ? `<span class="ci-late">Expected ${fmtDate(s.check_in_date)} (late)</span>` : ''}</td>
           <td class="nowrap">${nights(s.check_in_date, s.check_out_date)} night(s)<div class="muted" style="font-size:12.5px">until ${fmtDate(s.check_out_date)}, ${esc(s.check_out_time)}</div></td>
-          <td class="nowrap">${s.amount_usd ? `<span class="money">${fmtUsd(s.amount_usd)}</span>` : '–'}${s.payments?.length ? `<div class="muted" style="font-size:12.5px">Paid ${esc(paidSummary(s.payments))}</div>` : ''}</td>
+          <td class="nowrap">${s.amount_usd ? `<span class="money">${fmtUsd(finalOf(s.amount_usd))}</span><div class="muted" style="font-size:12px">${fmtUsd(s.amount_usd)} + ${fmtUsd(taxOf(s.amount_usd))} tax</div>` : '–'}${s.payments?.length ? `<div class="muted" style="font-size:12.5px">Paid ${esc(paidSummary(s.payments))}</div>` : ''}</td>
           <td class="nowrap">${esc(s.phone || '–')}</td>
           <td>${esc(s.notes || '')}</td>
           <td class="nowrap">${status}</td>
