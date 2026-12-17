@@ -112,6 +112,12 @@ All endpoints need a signed-in session except login and health.
 - **Check in** (from the Check-in list, Today's check-in, or a room): pick the room, see the total in USD, and record what was paid. Add as many payment lines as needed in USD, EUR, EGP, GBP, Card or Other.
 - More payments can be added later from the room window. Every payment is saved in the history with the employee's name.
 
+## Import from Booking.com
+
+On the Check-in list, **Import from Booking.com** reads the reservations file downloaded from the Booking.com extranet (Reservations → Download, as Excel or CSV). It shows a preview and then adds each guest as an expected arrival with their booking number, dates, price and notes. The room is assigned at check-in. Cancelled and no-show bookings are skipped, and so are bookings already imported (matched by booking number), so the same file can be imported again safely. Prices in other currencies are saved as the number, with the original price kept in the notes.
+
+The Excel reader (`vendor/xlsx.full.min.js`, SheetJS, Apache-2.0) loads only when an Excel file is chosen.
+
 ## Single-file offline version
 
 `standalone/Index.html` (older version without payments and room assignment) is the whole site in one file with data kept in that browser only (use **Staff → Download backup** regularly). Use it on a single front-desk computer with no internet.

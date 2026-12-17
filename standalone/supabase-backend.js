@@ -73,6 +73,7 @@ const LocalBackend = (() => {
     if (method === 'GET' && (r = m(/^\/api\/rooms\/(\d+)$/))) return call('room', { id: Number(r[1]) });
     if (method === 'POST' && (r = m(/^\/api\/rooms\/(\d+)\/status$/))) return mutate('room_action', { ...body, id: Number(r[1]) });
     if (method === 'POST' && path === '/api/stays') return mutate('add_guest', body);
+    if (method === 'POST' && path === '/api/import') return mutate('import', { rows: body?.rows || [] });
     if (method === 'PATCH' && (r = m(/^\/api\/stays\/(\d+)$/))) return mutate('edit_guest', { ...body, id: Number(r[1]) });
     if (method === 'POST' && (r = m(/^\/api\/stays\/(\d+)\/(check-in|check-out|cancel|move)$/))) {
       const action = { 'check-in': 'check_in', 'check-out': 'check_out', cancel: 'cancel', move: 'move' }[r[2]];

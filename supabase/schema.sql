@@ -912,3 +912,6 @@ end $$;
 
 
 drop function if exists pms.a_check_in(pms.users, bigint, date);
+
+-- ===== v3: Booking.com import (booking_ref + pms.a_import, 'import' action in pms_call) =====
+-- Applied as migration pms_08_booking_import; see supabase/migration_08_booking_import.sql

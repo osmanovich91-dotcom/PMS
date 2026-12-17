@@ -111,6 +111,8 @@ function migrate(db) {
       COMMIT;
       PRAGMA foreign_keys = ON;`);
   }
+  if (!db.prepare('PRAGMA table_info(stays)').all().some((c) => c.name === 'booking_ref')) db.exec('ALTER TABLE stays ADD COLUMN booking_ref TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_stays_booking_ref ON stays(booking_ref) WHERE booking_ref IS NOT NULL');
   db.exec(`CREATE TABLE IF NOT EXISTS payments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     stay_id INTEGER NOT NULL REFERENCES stays(id),

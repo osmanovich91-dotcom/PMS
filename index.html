@@ -282,6 +282,15 @@ tr.editing td { background: rgba(214, 173, 96, .08); }
 .section-label { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; margin: 4px 0 -4px; }
 @media (max-width: 560px) { .pay-row { grid-template-columns: 1fr 110px auto; } .pay-row .pay-note { grid-column: 1 / -2; } }
 
+/* Booking.com import */
+.drop { border: 2px dashed var(--line); border-radius: var(--radius); padding: 22px; text-align: center; display: grid; gap: 8px; cursor: pointer; }
+.drop.over { border-color: var(--accent); background: rgba(214, 173, 96, .06); }
+.drop b { font-size: 16px; }
+.imp-table td, .imp-table th { padding: 7px 10px; font-size: 13px; }
+.imp-table tr.skip td { opacity: .5; }
+.imp-wrap { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.warn { color: var(--accent); font-size: 12.5px; font-weight: 600; }
+
 .hint { font-size: 13px; background: var(--surface-2); border-radius: 8px; padding: 8px 12px; color: var(--ink-2); }
 .backup { display: grid; gap: 10px; }
 </style>
@@ -369,6 +378,7 @@ tr.editing td { background: rgba(214, 173, 96, .08); }
           <button class="btn btn-sm" id="ci-next" aria-label="Next day">›</button>
           <button class="btn btn-sm" id="ci-today">Today</button>
           <button class="btn btn-sm" id="ci-print">Print</button>
+          <button class="btn btn-sm" id="ci-import" data-perm="checkin">Import from Booking.com</button>
           <button class="btn btn-primary btn-sm" id="ci-add" data-perm="checkin">+ Add expected guest</button>
         </div>
       </div>
@@ -555,6 +565,7 @@ const LocalBackend = (() => {
     if (method === 'GET' && (r = m(/^\/api\/rooms\/(\d+)$/))) return call('room', { id: Number(r[1]) });
     if (method === 'POST' && (r = m(/^\/api\/rooms\/(\d+)\/status$/))) return mutate('room_action', { ...body, id: Number(r[1]) });
     if (method === 'POST' && path === '/api/stays') return mutate('add_guest', body);
+    if (method === 'POST' && path === '/api/import') return mutate('import', { rows: body?.rows || [] });
     if (method === 'PATCH' && (r = m(/^\/api\/stays\/(\d+)$/))) return mutate('edit_guest', { ...body, id: Number(r[1]) });
     if (method === 'POST' && (r = m(/^\/api\/stays\/(\d+)\/(check-in|check-out|cancel|move)$/))) {
       const action = { 'check-in': 'check_in', 'check-out': 'check_out', cancel: 'cancel', move: 'move' }[r[2]];
@@ -1240,6 +1251,169 @@ const LocalBackend = (() => {
     actDlg.showModal();
     f.elements.guestName.focus();
   });
+
+  // ---------- Import from Booking.com ----------
+  // Reads the reservations export from the Booking.com extranet (CSV, XLS or XLSX).
+  const norm = (h) => String(h || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const COLS = {
+    ref: ['book number', 'booking number', 'reservation number', 'reservation id', 'booking id', 'confirmation number', 'book no', 'booking no'],
+    guest: ['guest name s', 'guest names', 'guest name', 'guest s', 'guest'],
+    booker: ['booked by', 'booker name', 'booker'],
+    checkIn: ['check in', 'checkin', 'arrival', 'arrival date', 'check in date'],
+    checkOut: ['check out', 'checkout', 'departure', 'departure date', 'check out date'],
+    status: ['status', 'reservation status', 'booking status'],
+    price: ['price', 'total price', 'amount', 'total amount', 'total', 'room price', 'final amount'],
+    currency: ['currency'],
+    phone: ['phone number', 'phone', 'telephone', 'booker phone'],
+    adults: ['adults'], children: ['children'], people: ['people', 'persons', 'guests'],
+    unit: ['unit type', 'room type', 'rooms', 'room'],
+    remarks: ['remarks', 'special requests', 'comments', 'notes'],
+  };
+  function findCol(headers, keys) {
+    const n = headers.map(norm);
+    for (const k of keys) { const i = n.indexOf(k); if (i >= 0) return i; }
+    for (const k of keys) { const i = n.findIndex((h) => h.startsWith(k)); if (i >= 0) return i; }
+    return -1;
+  }
+  function parseCsv(text) {
+    text = text.replace(/^\uFEFF/, '');
+    const first = text.split(/\r?\n/)[0] || '';
+    const delim = [',', ';', '\t'].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+    const rows = []; let row = []; let cell = ''; let q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+      else if (c === '"') q = true;
+      else if (c === delim) { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((x) => String(x).trim() !== ''));
+  }
+  let xlsxLoading = null;
+  function loadXlsx() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    xlsxLoading ??= new Promise((ok, fail) => {
+      const sc = document.createElement('script');
+      sc.src = 'vendor/xlsx.full.min.js';
+      sc.onload = () => ok(window.XLSX);
+      sc.onerror = () => { xlsxLoading = null; fail(new Error('Could not load the Excel reader. Save the file as CSV and try again.')); };
+      document.head.append(sc);
+    });
+    return xlsxLoading;
+  }
+  async function readRows(file) {
+    const name = file.name.toLowerCase();
+    if (name.endsWith('.csv') || name.endsWith('.txt') || file.type === 'text/csv') return parseCsv(await file.text());
+    const X = await loadXlsx();
+    const wb = X.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    return X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+  }
+  const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+  const iso = (y, m, d) => (y > 1900 && m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null);
+  function parseDateCell(v) {
+    if (v instanceof Date && !isNaN(v)) return iso(v.getFullYear(), v.getMonth() + 1, v.getDate());
+    if (typeof v === 'number' && v > 30000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 864e5)); return iso(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()); }
+    const s = String(v || '').trim();
+    let m;
+    if ((m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/))) return iso(+m[1], +m[2], +m[3]);
+    if ((m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/))) { // day first unless impossible
+      const a = +m[1], b = +m[2];
+      return a > 12 ? iso(+m[3], b, a) : b > 12 ? iso(+m[3], a, b) : iso(+m[3], b, a);
+    }
+    if ((m = s.match(/(\d{1,2})\s+([A-Za-z]{3,})\.?,?\s+(\d{4})/))) return iso(+m[3], MON[m[2].slice(0, 4).toLowerCase()] || MON[m[2].slice(0, 3).toLowerCase()], +m[1]);
+    if ((m = s.match(/([A-Za-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})/))) return iso(+m[3], MON[m[1].slice(0, 4).toLowerCase()] || MON[m[1].slice(0, 3).toLowerCase()], +m[2]);
+    return null;
+  }
+  const SYM = { '$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', 'E£': 'EGP', 'LE': 'EGP' };
+  function parsePrice(v, curCell) {
+    if (typeof v === 'number') return { amount: v, currency: String(curCell || '').trim().toUpperCase() || null };
+    const s = String(v || '').trim();
+    if (!s) return { amount: 0, currency: null };
+    let cur = (s.match(/\b([A-Z]{3})\b/) || [])[1] || null;
+    if (!cur) for (const [k, c] of Object.entries(SYM)) if (s.includes(k)) { cur = c; break; }
+    let num = s.replace(/[^0-9.,-]/g, '');
+    if (/,\d{1,2}$/.test(num) && !/\.\d{1,2}$/.test(num)) num = num.replace(/\./g, '').replace(',', '.'); // 1.234,50
+    else num = num.replace(/,/g, '');
+    const amount = parseFloat(num);
+    return { amount: Number.isFinite(amount) ? amount : 0, currency: cur || (String(curCell || '').trim().toUpperCase() || null) };
+  }
+  function mapBookingRows(rows) {
+    let h = rows.findIndex((r) => findCol(r, COLS.checkIn) >= 0 && (findCol(r, COLS.guest) >= 0 || findCol(r, COLS.booker) >= 0));
+    if (h < 0) throw new Error('This does not look like a Booking.com reservations export. It needs columns for guest name, check-in and check-out.');
+    const hdr = rows[h];
+    const c = Object.fromEntries(Object.entries(COLS).map(([k, keys]) => [k, findCol(hdr, keys)]));
+    const get = (r, k) => (c[k] >= 0 ? r[c[k]] : '');
+    return rows.slice(h + 1).map((r) => {
+      const status = String(get(r, 'status') || '').toLowerCase();
+      const price = parsePrice(get(r, 'price'), get(r, 'currency'));
+      const ref = String(get(r, 'ref') || '').replace(/\.0$/, '').trim();
+      const guestName = String(get(r, 'guest') || get(r, 'booker') || '').replace(/\s+/g, ' ').trim();
+      const people = [get(r, 'adults') && `${get(r, 'adults')} adult(s)`, Number(get(r, 'children')) ? `${get(r, 'children')} child(ren)` : '', !get(r, 'adults') && get(r, 'people') ? `${get(r, 'people')} guest(s)` : ''].filter(Boolean).join(', ');
+      const notCur = price.currency && price.currency !== 'USD';
+      const notes = [`Booking.com${ref ? ` #${ref}` : ''}`, people, get(r, 'unit'), notCur && price.amount ? `Price ${price.amount} ${price.currency}` : '', get(r, 'remarks')]
+        .map((x) => String(x || '').trim()).filter(Boolean).join(' · ').slice(0, 500);
+      const cancelled = /cancel|no.?show/.test(status);
+      return {
+        ref, guestName, checkInDate: parseDateCell(get(r, 'checkIn')), checkOutDate: parseDateCell(get(r, 'checkOut')),
+        amountUsd: price.amount ? Math.round(price.amount * 100) / 100 : '', currency: price.currency, notCur,
+        phone: String(get(r, 'phone') || '').trim().slice(0, 40), notes, status, cancelled,
+      };
+    }).filter((x) => x.guestName || x.ref);
+  }
+
+  $('#ci-import').addEventListener('click', () => {
+    $('#act-title').textContent = 'Import from Booking.com';
+    $('#act-sub').textContent = 'Extranet → Reservations → Download (Excel or CSV).';
+    $('#act-body').innerHTML = `
+      <label class="drop" id="imp-drop">
+        <b>Choose the Booking.com file</b>
+        <span class="muted">or drag it here · .xls, .xlsx or .csv</span>
+        <input type="file" id="imp-file" accept=".csv,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      </label>
+      <div id="imp-preview"></div>`;
+    const drop = $('#imp-drop');
+    $('#imp-file').addEventListener('change', (e) => e.target.files[0] && previewImport(e.target.files[0]));
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) previewImport(e.dataTransfer.files[0]); });
+    actDlg.showModal();
+  });
+
+  async function previewImport(file) {
+    const box = $('#imp-preview');
+    box.innerHTML = '<p class="muted">Reading file…</p>';
+    let rows;
+    try { rows = mapBookingRows(await readRows(file)); }
+    catch (e) { box.innerHTML = `<p class="form-error">${esc(e.message)}</p>`; return; }
+    const problems = (r) => (r.cancelled ? 'Cancelled' : !r.guestName ? 'No guest name' : !r.checkInDate || !r.checkOutDate ? 'Dates not readable' : r.checkOutDate <= r.checkInDate ? 'Bad dates' : '');
+    const ok = rows.filter((r) => !problems(r));
+    const anyNotUsd = ok.some((r) => r.notCur && r.amountUsd);
+    box.innerHTML = `
+      <p style="margin:0"><b>${ok.length}</b> reservation(s) ready to add${rows.length - ok.length ? `, ${rows.length - ok.length} will be skipped` : ''}. Guests already imported (same booking number) are skipped automatically.</p>
+      ${anyNotUsd ? '<p class="warn" style="margin:0">Some prices are not in USD. The number is saved as the amount and the original price is kept in the notes, so check those amounts.</p>' : ''}
+      <div class="imp-wrap"><table class="table imp-table">
+        <thead><tr><th>Booking #</th><th>Guest</th><th>Check-in</th><th>Check-out</th><th>Amount</th><th></th></tr></thead>
+        <tbody>${rows.map((r) => { const p = problems(r); return `<tr class="${p ? 'skip' : ''}">
+          <td>${esc(r.ref || '–')}</td><td>${esc(r.guestName || '–')}</td>
+          <td class="nowrap">${r.checkInDate ? fmtDate(r.checkInDate) : '?'}</td><td class="nowrap">${r.checkOutDate ? fmtDate(r.checkOutDate) : '?'}</td>
+          <td class="nowrap">${r.amountUsd !== '' ? `${fmtNum(r.amountUsd)} ${r.notCur ? `<span class="warn">${esc(r.currency)}</span>` : 'USD'}` : '–'}</td>
+          <td class="nowrap">${p ? `<span class="muted">${p}</span>` : ''}</td></tr>`; }).join('')}</tbody>
+      </table></div>
+      <p class="form-error" role="alert"></p>
+      <div class="actions"><button class="btn btn-primary" id="imp-go" ${ok.length ? '' : 'disabled'}>Add ${ok.length} guest(s) to the check-in list</button></div>`;
+    $('#imp-go').addEventListener('click', (e) => run(e.currentTarget, async () => {
+      const payload = ok.map(({ ref, guestName, checkInDate, checkOutDate, amountUsd, phone, notes }) => ({ ref, guestName, checkInDate, checkOutDate, amountUsd, phone, notes }));
+      const out = await api('POST', '/api/import', { rows: payload });
+      const skipped = out.skipped || [];
+      box.innerHTML = `<div class="callout"><b>${out.added} guest(s) added to the check-in list.</b>${skipped.length ? `<div class="muted" style="margin-top:6px">${skipped.length} skipped: ${skipped.slice(0, 8).map((x) => `${esc(x.guest || x.ref || '?')} (${esc(x.reason)})`).join(', ')}${skipped.length > 8 ? '…' : ''}</div>` : ''}</div>
+        <div class="actions"><button class="btn btn-primary" data-imp-done>Done</button></div>`;
+      $('[data-imp-done]', box).addEventListener('click', () => actDlg.close());
+      await refreshAll();
+    }, box));
+  }
 
   // ---------- History ----------
   async function loadHistory(append = false) {

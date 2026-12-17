@@ -236,3 +236,19 @@ test('unassigned reservation can get a room via change room', async () => {
   assert.equal(mv.body.room_id, r.id);
   assert.equal((await call('admin', 'POST', `/api/stays/${add.body.id}/cancel`)).status, 200);
 });
+
+test('Booking.com import adds reservations and skips duplicates', async () => {
+  const rows = [
+    { ref: '4123456789', guestName: 'Import One', checkInDate: '2026-12-28', checkOutDate: '2026-12-30', amountUsd: 320, notes: 'Booking.com #4123456789' },
+    { ref: '4123456790', guestName: 'Import Two', checkInDate: '2026-12-29', checkOutDate: '2026-12-28' },
+  ];
+  const a = await call('admin', 'POST', '/api/import', { rows });
+  assert.equal(a.body.added, 1);
+  assert.equal(a.body.skipped[0].reason, 'Check-out is not after check-in');
+  const b = await call('admin', 'POST', '/api/import', { rows });
+  assert.equal(b.body.added, 0);
+  assert.equal(b.body.skipped[0].reason, 'Already imported');
+  const list = await call('admin', 'GET', '/api/arrivals?date=2026-12-28');
+  const s = list.body.items.find((x) => x.booking_ref === '4123456789');
+  assert.ok(s && s.amount_usd === 320 && s.room_id === null);
+});

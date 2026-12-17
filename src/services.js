@@ -300,6 +300,32 @@ function createServices(db, { today = () => localToday() } = {}) {
     });
   }
 
+  // Booking.com import: rows already parsed by the browser. Duplicates (same booking number) are skipped.
+  function importBookings(user, rows) {
+    requirePerm(user, 'checkin');
+    if (!Array.isArray(rows)) throw new AppError(400, 'Nothing to import');
+    if (rows.length > 500) throw new AppError(400, 'Too many rows (500 max per import)');
+    const skipped = []; let added = 0;
+    tx(db, () => {
+      for (const r of rows) {
+        const ref = String(r.ref || '').trim().slice(0, 40) || null;
+        const name = String(r.guestName || '').trim().slice(0, 100);
+        const skip = (reason) => skipped.push({ ref, guest: name, reason });
+        if (name.length < 2) { skip('No guest name'); continue; }
+        if (!DATE.safeParse(r.checkInDate).success || !DATE.safeParse(r.checkOutDate).success) { skip('Dates not readable'); continue; }
+        if (r.checkOutDate <= r.checkInDate) { skip('Check-out is not after check-in'); continue; }
+        if (ref && db.prepare('SELECT 1 FROM stays WHERE booking_ref = ?').get(ref)) { skip('Already imported'); continue; }
+        if (!ref && db.prepare("SELECT 1 FROM stays WHERE lower(guest_name) = lower(?) AND check_in_date = ? AND status != 'cancelled'").get(name, r.checkInDate)) { skip('Already on the list'); continue; }
+        const amt = Math.max(0, Math.round((Number(r.amountUsd) || 0) * 100) / 100);
+        const { lastInsertRowid } = db.prepare(`INSERT INTO stays (room_id, guest_name, phone, notes, check_in_date, check_out_date, check_out_time, status, created_by, amount_usd, booking_ref)
+          VALUES (NULL, ?, ?, ?, ?, ?, '12:00', 'reserved', ?, ?, ?)`).run(name, String(r.phone || '').slice(0, 40), String(r.notes || '').slice(0, 500), r.checkInDate, r.checkOutDate, user.id, amt, ref);
+        log(user, null, Number(lastInsertRowid), 'reservation', `Imported from Booking.com${ref ? ` #${ref}` : ''}: ${name}, ${r.checkInDate} to ${r.checkOutDate}${amt ? `, total ${fmt2(amt)} USD` : ''}`);
+        added++;
+      }
+    });
+    return { added, skipped };
+  }
+
   function addPayment(user, stayId, input) {
     if (!can(user, 'checkin') && !can(user, 'checkout')) throw new AppError(403, 'Your account is not allowed to record payments. Ask the admin.');
     const p = parse(PAYMENT, input);
@@ -529,7 +555,7 @@ function createServices(db, { today = () => localToday() } = {}) {
 
   return {
     today, listRooms, summary, todayLists, roomDetail, listHistory,
-    addGuest, checkIn, addPayment, checkOut, cancelReservation, editGuest, changeRoom, roomAction,
+    addGuest, checkIn, addPayment, importBookings, checkOut, cancelReservation, editGuest, changeRoom, roomAction,
     listUsers, createUser, updateUser, deleteUser, changeOwnPassword, publicUser, arrivalsFor, can,
   };
 }

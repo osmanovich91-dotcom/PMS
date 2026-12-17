@@ -272,3 +272,12 @@ tr.editing td { background: rgba(214, 173, 96, .08); }
 .no-room { color: var(--accent); font-weight: 700; font-size: 13px; }
 .section-label { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; margin: 4px 0 -4px; }
 @media (max-width: 560px) { .pay-row { grid-template-columns: 1fr 110px auto; } .pay-row .pay-note { grid-column: 1 / -2; } }
+
+/* Booking.com import */
+.drop { border: 2px dashed var(--line); border-radius: var(--radius); padding: 22px; text-align: center; display: grid; gap: 8px; cursor: pointer; }
+.drop.over { border-color: var(--accent); background: rgba(214, 173, 96, .06); }
+.drop b { font-size: 16px; }
+.imp-table td, .imp-table th { padding: 7px 10px; font-size: 13px; }
+.imp-table tr.skip td { opacity: .5; }
+.imp-wrap { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.warn { color: var(--accent); font-size: 12.5px; font-weight: 600; }
