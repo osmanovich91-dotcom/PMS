@@ -52,7 +52,7 @@ test('admin creates reception account; reception cannot manage staff', async () 
 
 test('full guest lifecycle: check-in → red, check-out → blue, mark clean → green', async () => {
   let { body: board } = await call('sara', 'GET', '/api/board');
-  const r101 = roomId(board, '101');
+  const r101 = roomId(board, '1');
   const add = await call('sara', 'POST', '/api/stays', { roomId: r101, guestName: 'Ahmed Mohamed', checkInDate: '2026-12-16', checkOutDate: '2026-12-17', checkOutTime: '11:00', checkInNow: true });
   assert.equal(add.status, 200, JSON.stringify(add.body));
   ({ body: board } = await call('sara', 'GET', '/api/board'));
@@ -88,7 +88,7 @@ test('full guest lifecycle: check-in → red, check-out → blue, mark clean →
 
 test('reservation shows in today check-ins and can be checked in', async () => {
   let { body: board } = await call('sara', 'GET', '/api/board');
-  const r102 = roomId(board, '102');
+  const r102 = roomId(board, '2');
   const res = await call('sara', 'POST', '/api/stays', { roomId: r102, guestName: 'Lina Hassan', checkInDate: '2026-12-18', checkOutDate: '2026-12-20', checkInNow: false });
   assert.equal(res.status, 200);
   ({ body: board } = await call('sara', 'GET', '/api/board'));
@@ -99,7 +99,7 @@ test('reservation shows in today check-ins and can be checked in', async () => {
   today = '2026-12-18';
   ({ body: board } = await call('sara', 'GET', '/api/board'));
   assert.equal(board.arrivals.length, 1);
-  assert.equal(board.arrivals[0].room_number, '102');
+  assert.equal(board.arrivals[0].room_number, '2');
   assert.equal((await call('sara', 'POST', `/api/stays/${res.body.id}/check-in`)).status, 200);
   ({ body: board } = await call('sara', 'GET', '/api/board'));
   assert.equal(board.rooms.find((r) => r.id === r102).status, 'occupied');
@@ -108,19 +108,19 @@ test('reservation shows in today check-ins and can be checked in', async () => {
 
 test('room change moves guest and sends old room to cleaning', async () => {
   let { body: board } = await call('sara', 'GET', '/api/board');
-  const stay = board.rooms.find((r) => r.number === '102').currentStay;
-  const r103 = roomId(board, '103');
+  const stay = board.rooms.find((r) => r.number === '2').currentStay;
+  const r103 = roomId(board, '3');
   assert.equal((await call('sara', 'POST', `/api/stays/${stay.id}/move`, { roomId: r103 })).status, 200);
   ({ body: board } = await call('sara', 'GET', '/api/board'));
-  assert.equal(board.rooms.find((r) => r.number === '102').status, 'cleaning');
-  assert.equal(board.rooms.find((r) => r.number === '103').status, 'occupied');
-  assert.equal(board.rooms.find((r) => r.number === '103').currentStay.guest_name, 'Lina Hassan');
+  assert.equal(board.rooms.find((r) => r.number === '2').status, 'cleaning');
+  assert.equal(board.rooms.find((r) => r.number === '3').status, 'occupied');
+  assert.equal(board.rooms.find((r) => r.number === '3').currentStay.guest_name, 'Lina Hassan');
 });
 
 test('maintenance: cannot set on occupied room; returns to green or cleaning', async () => {
   const { body: board } = await call('sara', 'GET', '/api/board');
-  assert.equal((await call('sara', 'POST', `/api/rooms/${roomId(board, '103')}/status`, { action: 'start_maintenance' })).status, 409);
-  const r104 = roomId(board, '104');
+  assert.equal((await call('sara', 'POST', `/api/rooms/${roomId(board, '3')}/status`, { action: 'start_maintenance' })).status, 409);
+  const r104 = roomId(board, '4');
   assert.equal((await call('sara', 'POST', `/api/rooms/${r104}/status`, { action: 'start_maintenance', note: 'AC repair' })).status, 200);
   const blocked = await call('sara', 'POST', '/api/stays', { roomId: r104, guestName: 'Test Guest', checkInDate: today, checkOutDate: '2026-12-25', checkInNow: true });
   assert.equal(blocked.status, 409);

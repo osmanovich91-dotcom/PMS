@@ -15,20 +15,20 @@ const room = (num) => db.prepare('SELECT id FROM rooms WHERE number = ?').get(nu
 if (db.prepare("SELECT COUNT(*) n FROM stays").get().n > 0) { console.log('Database already has guests; skipping demo seed.'); process.exit(0); }
 
 const guests = [
-  ['101', 'Ahmed Mohamed', -1, 1, '12:00'],
-  ['105', 'Sofia Rossi', -3, 0, '11:00'],
-  ['107', 'James Carter', 0, 3, '12:00'],
-  ['202', 'Yuki Tanaka', -2, 2, '10:00'],
-  ['204', 'Fatima Al-Sayed', -1, 0, '12:00'],
-  ['206', 'Lucas Martin', 0, 4, '12:00'],
-  ['209', 'Amara Okafor', -4, 1, '14:00'],
+  ['1', 'Ahmed Mohamed', -1, 1, '12:00'],
+  ['5', 'Sofia Rossi', -3, 0, '11:00'],
+  ['7', 'James Carter', 0, 3, '12:00'],
+  ['12', 'Yuki Tanaka', -2, 2, '10:00'],
+  ['14', 'Fatima Al-Sayed', -1, 0, '12:00'],
+  ['16', 'Lucas Martin', 0, 4, '12:00'],
+  ['Superior Suite', 'Amara Okafor', -4, 1, '14:00'],
 ];
 for (const [num, name, inOff, outOff, time] of guests) {
   svc.addGuest(admin, { roomId: room(num), guestName: name, checkInDate: add(inOff), checkOutDate: add(outOff), checkOutTime: time, checkInNow: true });
 }
-svc.addGuest(admin, { roomId: room('102'), guestName: 'Maria Gonzalez', checkInDate: today, checkOutDate: add(2), checkInNow: false });
-svc.addGuest(admin, { roomId: room('208'), guestName: 'Omar Haddad', checkInDate: today, checkOutDate: add(3), checkInNow: false });
-svc.addGuest(admin, { roomId: room('110'), guestName: 'Chen Wei', checkInDate: add(2), checkOutDate: add(5), checkInNow: false });
-for (const num of ['103', '203']) svc.roomAction(admin, room(num), { action: 'needs_cleaning' });
-svc.roomAction(admin, room('104'), { action: 'start_maintenance', note: 'Bathroom leak' });
+svc.addGuest(admin, { roomId: room('2'), guestName: 'Maria Gonzalez', checkInDate: today, checkOutDate: add(2), checkInNow: false });
+svc.addGuest(admin, { roomId: room('18'), guestName: 'Omar Haddad', checkInDate: today, checkOutDate: add(3), checkInNow: false });
+svc.addGuest(admin, { roomId: room('10'), guestName: 'Chen Wei', checkInDate: add(2), checkOutDate: add(5), checkInNow: false });
+for (const num of ['3', '13']) svc.roomAction(admin, room(num), { action: 'needs_cleaning' });
+svc.roomAction(admin, room('4'), { action: 'start_maintenance', note: 'Bathroom leak' });
 console.log('Demo data added.');

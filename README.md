@@ -6,7 +6,7 @@ A simple front-desk website for a 20-room boutique hotel. Reception sees every r
 
 ## Features
 
-- **Homepage with all 20 rooms** (101–110, 201–210) as colour-coded cards showing room number, status, guest name, check-in date, check-out date and time.
+- **Homepage with all 20 rooms** (rooms 1–18, then Superior Suite and Family Suite) as colour-coded cards showing room number, status, guest name, check-in date, check-out date and time.
   - 🔴 Red: Occupied · 🟢 Green: Available · 🔵 Blue: Cleaning · ⚪ Grey: Maintenance
 - **Dashboard boxes**: total rooms, occupied, available, cleaning/maintenance. Click a box to show only those rooms.
 - **Today's check-in** (expected arrivals, with a one-click Check in button) and **Today's check-out** (guests due to leave, with check-out time and a Check out button). Late arrivals and overdue departures are highlighted.

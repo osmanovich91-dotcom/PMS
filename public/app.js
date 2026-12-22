@@ -36,6 +36,8 @@
   // A reservation restored from the No-Show list can be marked again at any time.
   const noShowDue = (s) => s.status === 'reserved' && (!!s.restored || hotelNow() >= `${s.check_in_date}T23:55`);
   const noShowBtn = (s) => (can('checkin') && noShowDue(s) ? `<button class="btn btn-noshow btn-sm" data-noshow="${s.id}" data-name="${esc(s.guest_name)}">No show</button>` : '');
+  // "Room 7" for numbered rooms, just the name for named rooms like "Family Suite".
+  const roomLabel = (n, lower = false) => (/^\d+$/.test(String(n ?? '')) ? `${lower ? 'room' : 'Room'} ${n}` : String(n ?? ''));
   function addDays(iso, n) {
     const [y, m, d] = iso.split('-').map(Number);
     const dt = new Date(Date.UTC(y, m - 1, d + n));
@@ -282,9 +284,9 @@
       ? `<div class="room-arrival">Arriving: ${esc(r.arrivalToday.guest_name)}</div>`
       : (r.nextReservation && r.status !== 'occupied' ? `<div class="room-note">Next: ${esc(r.nextReservation.guest_name)}, ${fmtDate(r.nextReservation.check_in_date)}</div>` : '');
     return `
-      <article class="room ${r.status}" data-room="${r.id}" tabindex="0" aria-label="Room ${esc(r.number)}, ${STATUS_LABEL[r.status]}">
+      <article class="room ${r.status}" data-room="${r.id}" tabindex="0" aria-label="${esc(roomLabel(r.number))}, ${STATUS_LABEL[r.status]}">
         <div class="room-top">
-          <span class="room-number">${esc(r.number)}</span>
+          <span class="room-number${/^\d+$/.test(r.number) ? '' : ' room-name'}">${esc(r.number)}</span>
           <span class="status-pill ${r.status}">${STATUS_LABEL[r.status]}</span>
         </div>
         <span class="room-type">${esc(r.room_type)}</span>
@@ -348,7 +350,7 @@
       if (!confirmInline(co, `Check out ${co.dataset.name}?`)) return;
       run(co, async () => {
         const s = await api('POST', `/api/stays/${co.dataset.checkout}/check-out`);
-        toast(`${s.guest_name} checked out. Room ${co.dataset.room} sent to cleaning.`);
+        toast(`${s.guest_name} checked out. ${roomLabel(co.dataset.room)} sent to cleaning.`);
         await refreshAll();
       });
     }
@@ -391,7 +393,7 @@
   function availableRoomsOptions(excludeId, forReservation) {
     return (state.board?.rooms || [])
       .filter((r) => r.id !== excludeId && (forReservation ? true : r.status === 'available'))
-      .map((r) => `<option value="${r.id}">Room ${esc(r.number)} · ${esc(r.room_type)}${forReservation ? ` (${STATUS_LABEL[r.status].toLowerCase()})` : ''}</option>`).join('');
+      .map((r) => `<option value="${r.id}">${esc(roomLabel(r.number))} · ${esc(r.room_type)}${forReservation ? ` (${STATUS_LABEL[r.status].toLowerCase()})` : ''}</option>`).join('');
   }
 
   function guestForm(s, { submitLabel, withCheckInChoice, kind, roomSelect, defaultDate }) {
@@ -413,7 +415,7 @@
         <div class="row">
           <label>Reservation price before taxes (USD) <input name="amountUsd" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 250" value="${s?.amount_usd ? esc(s.amount_usd) : ''}">
             <span class="muted tax-hint" style="font-weight:500">${s?.amount_usd ? priceBreakdown(s.amount_usd) : `+ ${TAX_RATE * 100}% taxes & charges`}</span></label>
-          ${roomSelect ? `<label>Room <select name="roomId"><option value="">Assign at check-in</option>${(state.board?.rooms || []).map((r) => `<option value="${r.id}">Room ${esc(r.number)} · ${esc(r.room_type)} (${STATUS_LABEL[r.status].toLowerCase()})</option>`).join('')}</select></label>` : ''}
+          ${roomSelect ? `<label>Room <select name="roomId"><option value="">Assign at check-in</option>${(state.board?.rooms || []).map((r) => `<option value="${r.id}">${esc(roomLabel(r.number))} · ${esc(r.room_type)} (${STATUS_LABEL[r.status].toLowerCase()})</option>`).join('')}</select></label>` : ''}
         </div>
         ${withCheckInChoice ? `<details class="pay-block"><summary>Payment received now (optional, for "Check in now")</summary><div class="form" style="margin-top:10px">${paymentRowsHtml()}</div></details>` : ''}
         <p class="form-error" role="alert"></p>
@@ -438,7 +440,7 @@
   }
 
   function renderRoomDialog({ room, stays, history }) {
-    $('#dlg-title').textContent = `Room ${room.number}`;
+    $('#dlg-title').textContent = roomLabel(room.number);
     const pill = $('#dlg-status');
     pill.className = `status-pill ${room.status}`;
     pill.textContent = `${STATUS_LABEL[room.status]} · ${room.room_type}`;
@@ -614,7 +616,7 @@
       } else if (kind.startsWith('move:')) {
         const s = await api('POST', `/api/stays/${kind.slice(5)}/move`, { roomId: Number(d.roomId) });
         const to = state.board.rooms.find((r) => r.id === s.room_id);
-        toast(`${s.guest_name} moved to room ${to?.number ?? ''}`);
+        toast(`${s.guest_name} moved to ${roomLabel(to?.number ?? '', true)}`);
         if (s.status === 'checked_in') { await loadBoard(); return openRoom(s.room_id); }
       }
       await refreshAll();
@@ -640,7 +642,7 @@
     const free = rooms.filter((r) => r.status === 'available' && !(r.arrivalToday && r.arrivalToday.id !== s.id && r.id !== s.room_id));
     const assigned = rooms.find((r) => r.id === s.room_id);
     const assignedOk = assigned && assigned.status === 'available';
-    const options = free.map((r) => `<option value="${r.id}" ${r.id === s.room_id ? 'selected' : ''}>Room ${esc(r.number)} · ${esc(r.room_type)}${r.id === s.room_id ? ' (reserved for this guest)' : ''}</option>`).join('');
+    const options = free.map((r) => `<option value="${r.id}" ${r.id === s.room_id ? 'selected' : ''}>${esc(roomLabel(r.number))} · ${esc(r.room_type)}${r.id === s.room_id ? ' (reserved for this guest)' : ''}</option>`).join('');
     $('#act-title').textContent = `Check in ${s.guest_name}`;
     $('#act-sub').textContent = `${fmtDate(s.check_in_date)} → ${fmtDate(s.check_out_date)}, ${s.check_out_time} · ${nights(s.check_in_date, s.check_out_date)} night(s)`;
     $('#act-body').innerHTML = `
@@ -650,7 +652,7 @@
             ${!assignedOk ? '<option value="">Choose a room…</option>' : ''}${options}
           </select>
         </label>
-        ${assigned && !assignedOk ? `<p class="ci-late" style="margin:-6px 0 0">Reserved room ${esc(assigned.number)} is ${esc(STATUS_LABEL[assigned.status].toLowerCase())}. Choose another room.</p>` : ''}
+        ${assigned && !assignedOk ? `<p class="ci-late" style="margin:-6px 0 0">Reserved ${esc(roomLabel(assigned.number, true))} is ${esc(STATUS_LABEL[assigned.status].toLowerCase())}. Choose another room.</p>` : ''}
         ${!free.length ? '<p class="form-error">No room is available right now. Mark a room clean first.</p>' : ''}
         <div class="totals">
           <div class="t-row"><span>Total price</span><span>${s.amount_usd ? fmtUsd(s.amount_usd) : '–'}</span></div>
@@ -673,7 +675,7 @@
         const out = await api('POST', `/api/stays/${s.id}/check-in`, { roomId, payments: collectPayments(f) });
         const room = rooms.find((r) => r.id === out.room_id);
         actDlg.close();
-        toast(`${out.guest_name} checked in to room ${room?.number ?? ''}`);
+        toast(`${out.guest_name} checked in to ${roomLabel(room?.number ?? '', true)}`);
         await refreshAll();
       }, f);
     });
@@ -870,10 +872,10 @@
   async function loadHistory(append = false) {
     const roomId = $('#history-room').value;
     if ($('#history-room').options.length === 1 && state.board) {
-      $('#history-room').insertAdjacentHTML('beforeend', state.board.rooms.map((r) => `<option value="${r.id}">Room ${esc(r.number)}</option>`).join(''));
+      $('#history-room').insertAdjacentHTML('beforeend', state.board.rooms.map((r) => `<option value="${r.id}">${esc(roomLabel(r.number))}</option>`).join(''));
     } else if ($('#history-room').options.length === 1) {
       await loadBoard();
-      if (state.board) $('#history-room').insertAdjacentHTML('beforeend', state.board.rooms.map((r) => `<option value="${r.id}">Room ${esc(r.number)}</option>`).join(''));
+      if (state.board) $('#history-room').insertAdjacentHTML('beforeend', state.board.rooms.map((r) => `<option value="${r.id}">${esc(roomLabel(r.number))}</option>`).join(''));
     }
     const tb = $('#history-body');
     if (!append) tb.innerHTML = '<tr><td colspan="4" class="muted">Loading…</td></tr>';

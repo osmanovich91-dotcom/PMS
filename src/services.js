@@ -185,7 +185,7 @@ function createServices(db, { today = () => hotelNow().slice(0, 10), now } = {})
   // ---------- Reads ----------
   function listRooms() {
     const t = today();
-    const rooms = db.prepare('SELECT * FROM rooms ORDER BY number').all();
+    const rooms = db.prepare('SELECT * FROM rooms ORDER BY id').all();
     const current = db.prepare("SELECT * FROM stays WHERE status = 'checked_in'").all();
     const arrivals = db.prepare("SELECT * FROM stays WHERE status = 'reserved' AND check_in_date <= ? ORDER BY check_in_date").all(t);
     const upcoming = db.prepare("SELECT * FROM stays WHERE status = 'reserved' AND check_in_date > ? ORDER BY check_in_date").all(t);
@@ -214,10 +214,10 @@ function createServices(db, { today = () => hotelNow().slice(0, 10), now } = {})
     const t = today();
     const arrivals = db.prepare(`
       SELECT s.*, r.number AS room_number, r.status AS room_status FROM stays s LEFT JOIN rooms r ON r.id = s.room_id
-      WHERE s.status = 'reserved' AND s.check_in_date <= ? ORDER BY s.check_in_date, r.number`).all(t);
+      WHERE s.status = 'reserved' AND s.check_in_date <= ? ORDER BY s.check_in_date, r.id`).all(t);
     const departures = db.prepare(`
       SELECT s.*, r.number AS room_number FROM stays s JOIN rooms r ON r.id = s.room_id
-      WHERE s.status = 'checked_in' AND s.check_out_date <= ? ORDER BY s.check_out_date, s.check_out_time, r.number`).all(t);
+      WHERE s.status = 'checked_in' AND s.check_out_date <= ? ORDER BY s.check_out_date, s.check_out_time, r.id`).all(t);
     return { today: t, arrivals: withPaymentsAll(arrivals), departures: withPaymentsAll(departures) };
   }
 
@@ -237,7 +237,7 @@ function createServices(db, { today = () => hotelNow().slice(0, 10), now } = {})
       FROM stays s LEFT JOIN rooms r ON r.id = s.room_id LEFT JOIN users u ON u.id = s.created_by
       WHERE (s.status = 'reserved' AND (s.check_in_date = ? OR (? = ? AND s.check_in_date < ?)))
          OR (s.status IN ('checked_in','checked_out') AND s.check_in_date = ? AND s.checked_in_at IS NOT NULL)
-      ORDER BY CASE s.status WHEN 'reserved' THEN 0 ELSE 1 END, r.number`).all(date, date, t, date, date);
+      ORDER BY CASE s.status WHEN 'reserved' THEN 0 ELSE 1 END, r.id`).all(date, date, t, date, date);
     return { date, today: t, items: withPaymentsAll(rows) };
   }
 

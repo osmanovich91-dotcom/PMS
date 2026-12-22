@@ -64,10 +64,8 @@ CREATE INDEX IF NOT EXISTS idx_history_room ON history(room_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_history_created ON history(created_at);
 `;
 
-const ROOM_NUMBERS = [
-  ...Array.from({ length: 10 }, (_, i) => String(101 + i)),
-  ...Array.from({ length: 10 }, (_, i) => String(201 + i)),
-];
+// Rooms 1–18, then the two named suites (shown in this order).
+const ROOM_NUMBERS = [...Array.from({ length: 18 }, (_, i) => String(i + 1)), 'Superior Suite', 'Family Suite'];
 
 function openDb(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -146,7 +144,7 @@ function seed(db) {
   const roomCount = db.prepare('SELECT COUNT(*) AS n FROM rooms').get().n;
   if (roomCount === 0) {
     const ins = db.prepare("INSERT INTO rooms (number, room_type, status) VALUES (?, ?, 'available')");
-    ROOM_NUMBERS.forEach((n, i) => ins.run(n, i % 5 === 4 ? 'Suite' : i % 2 ? 'Twin' : 'Double'));
+    ROOM_NUMBERS.forEach((n, i) => ins.run(n, i >= 18 || i % 5 === 4 ? 'Suite' : i % 2 ? 'Twin' : 'Double'));
   }
   const userCount = db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
   if (userCount === 0) {
