@@ -9,7 +9,7 @@
   const STATUS_LABEL = { occupied: 'Occupied', available: 'Available', cleaning: 'Cleaning', maintenance: 'Maintenance' };
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  const state = { me: null, today: null, board: null, filter: 'all', openRoomId: null, historyOffset: 0, permLabels: {}, ciDate: null, editingUserId: null };
+  const state = { me: null, today: null, board: null, filter: 'all', openRoomId: null, historyOffset: 0, permLabels: {}, ciDate: null, editingUserId: null, tz: 'Africa/Cairo', ciData: null, nsFrom: null, nsTo: null };
   const can = (p) => !!state.me && (state.me.role === 'admin' || (state.me.permissions || []).includes(p));
 
   // ---------- Helpers ----------
@@ -24,6 +24,17 @@
     const d = new Date(sqlUtc.replace(' ', 'T') + 'Z');
     return d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   }
+  // Hotel wall-clock time ('YYYY-MM-DDTHH:MM') in the hotel's time zone, whatever the device's zone is.
+  function hotelNow() {
+    try {
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: state.tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+        .formatToParts(new Date()).map((x) => [x.type, x.value]));
+      return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+    } catch { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${d.toTimeString().slice(0, 5)}`; }
+  }
+  // The No show button appears from 23:55 hotel time on the check-in date (or later, if the guest is still waiting).
+  const noShowDue = (s) => s.status === 'reserved' && hotelNow() >= `${s.check_in_date}T23:55`;
+  const noShowBtn = (s) => (can('checkin') && noShowDue(s) ? `<button class="btn btn-noshow btn-sm" data-noshow="${s.id}" data-name="${esc(s.guest_name)}">No show</button>` : '');
   function addDays(iso, n) {
     const [y, m, d] = iso.split('-').map(Number);
     const dt = new Date(Date.UTC(y, m - 1, d + n));
@@ -149,8 +160,9 @@
     setTimeout(() => $('#login-form').elements.username.focus(), 0);
   }
   async function showApp() {
-    const { user, today, permissions } = await api('GET', '/api/me');
+    const { user, today, permissions, timeZone } = await api('GET', '/api/me');
     state.me = user; state.today = today; state.permLabels = permissions || {};
+    if (timeZone) state.tz = timeZone;
     $('#login-view').hidden = true;
     $('#app-view').hidden = false;
     $('#who').innerHTML = `<b>${esc(user.fullName)}</b> · ${user.role === 'admin' ? 'Admin' : 'Reception'}`;
@@ -187,6 +199,7 @@
     $$('.page').forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
     if (name === 'rooms') loadBoard();
     if (name === 'checkin') loadCheckinList();
+    if (name === 'noshow') loadNoShows();
     if (name === 'history') { state.historyOffset = 0; loadHistory(); }
     if (name === 'staff') loadStaff();
   }
@@ -228,7 +241,7 @@
         <span class="room-no">${s.room_number ? esc(s.room_number) : '–'}</span>
         <span class="meta"><b>${esc(s.guest_name)}</b>
           <small>${s.check_in_date < today ? `<span class="tag-late">Expected ${fmtDate(s.check_in_date)}</span> · ` : ''}until ${fmtDate(s.check_out_date)} · ${!s.room_number ? '<span class="no-room">No room yet</span>' : s.room_status !== 'available' ? `<span class="tag-late">Room ${esc(STATUS_LABEL[s.room_status].toLowerCase())}</span>` : 'Room ready'}${s.amount_usd ? ` · ${fmtUsd(finalOf(s.amount_usd))}` : ''}</small></span>
-        ${can('checkin') ? `<button class="btn btn-red btn-sm" data-checkin="${s.id}">Check in</button>` : ''}
+        ${can('checkin') ? `<span class="btn-pair">${noShowBtn(s)}<button class="btn btn-red btn-sm" data-checkin="${s.id}">Check in</button></span>` : ''}
       </li>`).join('') : '<li class="empty">No arrivals expected today.</li>';
 
     // Today's check-out
@@ -310,6 +323,25 @@
   document.addEventListener('click', (e) => {
     const ci = e.target.closest('[data-checkin]');
     if (ci) openCheckIn(Number(ci.dataset.checkin));
+    const ns = e.target.closest('[data-noshow]');
+    if (ns) {
+      if (!confirmInline(ns, `Mark ${ns.dataset.name} as no-show?`)) return;
+      run(ns, async () => {
+        const st = await api('POST', `/api/stays/${ns.dataset.noshow}/no-show`);
+        toast(`${st.guest_name} moved to the No-Show list`);
+        await refreshAll();
+      });
+    }
+    const rs = e.target.closest('[data-restore]');
+    if (rs) {
+      if (!confirmInline(rs, `Put ${rs.dataset.name} back on the check-in list?`)) return;
+      run(rs, async () => {
+        const st = await api('POST', `/api/stays/${rs.dataset.restore}/restore`);
+        toast(`${st.guest_name} is back on the check-in list for ${fmtDate(st.check_in_date)}`);
+        await loadNoShows();
+        await loadBoard();
+      });
+    }
     const co = e.target.closest('[data-checkout]');
     if (co) {
       if (!confirmInline(co, `Check out ${co.dataset.name}?`)) return;
@@ -334,6 +366,7 @@
 
   async function refreshAll() {
     if (!$('#tab-checkin').hidden) await loadCheckinList();
+    if (!$('#tab-noshow').hidden) await loadNoShows();
     await loadBoard();
     if (state.openRoomId && $('#room-dialog').open) await openRoom(state.openRoomId, true);
   }
@@ -863,9 +896,16 @@
     if (!state.ciDate) state.ciDate = state.today;
     input.value = state.ciDate;
     try {
-      const { date, today, items } = await api('GET', `/api/arrivals?date=${encodeURIComponent(state.ciDate)}`);
-      state.today = today;
-      remember(items);
+      const data = await api('GET', `/api/arrivals?date=${encodeURIComponent(state.ciDate)}`);
+      state.today = data.today;
+      remember(data.items);
+      state.ciData = data;
+      renderCheckinList();
+    } catch (e) { if (!e.silent) $('#ci-body').innerHTML = `<tr><td colspan="7" class="form-error">${esc(e.message)}</td></tr>`; }
+  }
+  function renderCheckinList() {
+    const { date, today, items } = state.ciData;
+    {
       const waiting = items.filter((s) => s.status === 'reserved');
       const arrived = items.filter((s) => s.status !== 'reserved');
       $('#ci-total').textContent = items.length;
@@ -879,7 +919,7 @@
         let status;
         if (!isWaiting) status = `<span class="ci-done">✓ Arrived</span>`;
         else if (date > today) status = '<span class="muted">Expected</span>';
-        else status = can('checkin') ? `<button class="btn btn-red btn-sm" data-checkin="${s.id}">Check in</button>` : '<span class="muted">Waiting</span>';
+        else status = can('checkin') ? `<span class="btn-pair">${noShowBtn(s)}<button class="btn btn-red btn-sm" data-checkin="${s.id}">Check in</button></span>` : '<span class="muted">Waiting</span>';
         return `<tr class="${isWaiting ? '' : 'arrived'}">
           <td>${s.room_number ? `<span class="ci-room">${esc(s.room_number)}</span><div class="muted" style="font-size:12px">${esc(s.room_type)}${isWaiting && s.room_status !== 'available' ? ` · <span class="ci-late">${esc(STATUS_LABEL[s.room_status].toLowerCase())}</span>` : ''}</div>` : '<span class="no-room">No room yet</span>'}</td>
           <td class="ci-guest"><b>${esc(s.guest_name)}</b>${late ? `<span class="ci-late">Expected ${fmtDate(s.check_in_date)} (late)</span>` : ''}</td>
@@ -890,7 +930,7 @@
           <td class="nowrap">${status}</td>
         </tr>`;
       }).join('') : `<tr><td colspan="7" class="muted">No guests expected on this day.</td></tr>`;
-    } catch (e) { if (!e.silent) $('#ci-body').innerHTML = `<tr><td colspan="7" class="form-error">${esc(e.message)}</td></tr>`; }
+    }
   }
   $('#ci-date').addEventListener('change', (e) => { if (e.target.value) { state.ciDate = e.target.value; loadCheckinList(); } });
   $('#ci-prev').addEventListener('click', () => { state.ciDate = addDays(state.ciDate || state.today, -1); loadCheckinList(); });
@@ -898,6 +938,47 @@
   $('#ci-today').addEventListener('click', () => { state.ciDate = state.today; loadCheckinList(); });
   $('#ci-print').addEventListener('click', () => window.print());
   $('#ci-body').addEventListener('click', (e) => { const b = e.target.closest('[data-open-room]'); if (b) openRoom(Number(b.dataset.openRoom)); });
+
+  // ---------- No-Show ----------
+  async function loadNoShows() {
+    if (!state.nsTo) { state.nsTo = state.today; state.nsFrom = addDays(state.today, -30); }
+    $('#ns-from').value = state.nsFrom; $('#ns-to').value = state.nsTo;
+    const tb = $('#ns-body');
+    try {
+      const { items } = await api('GET', `/api/no-shows?from=${encodeURIComponent(state.nsFrom)}&to=${encodeURIComponent(state.nsTo)}`);
+      remember(items);
+      $('#ns-total').textContent = items.length;
+      $('#ns-amount').textContent = fmtUsd(items.reduce((t, s) => t + finalOf(s.amount_usd || 0), 0));
+      $('#ns-auto').textContent = items.filter((s) => !s.no_show_by).length;
+      tb.innerHTML = items.length ? items.map((s) => `
+        <tr>
+          <td class="nowrap"><b>${fmtDate(s.check_in_date)}</b><div class="muted" style="font-size:12.5px">${nights(s.check_in_date, s.check_out_date)} night(s), until ${fmtDate(s.check_out_date)}</div></td>
+          <td class="ci-guest"><b>${esc(s.guest_name)}</b>${s.booking_ref ? `<span class="muted" style="font-size:12.5px">Booking #${esc(s.booking_ref)}</span>` : ''}${s.notes ? `<div class="muted" style="font-size:12.5px">${esc(s.notes)}</div>` : ''}</td>
+          <td>${s.room_number ? `<span class="ci-room">${esc(s.room_number)}</span>` : '<span class="muted">–</span>'}</td>
+          <td class="nowrap">${s.amount_usd ? `<span class="money">${fmtUsd(finalOf(s.amount_usd))}</span><div class="muted" style="font-size:12px">${fmtUsd(s.amount_usd)} + ${fmtUsd(taxOf(s.amount_usd))} tax</div>` : '–'}${s.payments?.length ? `<div class="muted" style="font-size:12.5px">Paid ${esc(paidSummary(s.payments))}</div>` : ''}</td>
+          <td class="nowrap">${esc(s.phone || '–')}</td>
+          <td class="nowrap">${s.no_show_by ? esc(s.no_show_by_name || 'Staff') : '<span class="tag-auto">Automatic</span>'}${s.no_show_at ? `<div class="muted" style="font-size:12px">${fmtDateTime(s.no_show_at)}</div>` : ''}</td>
+          <td class="nowrap">${can('edit_guests') && s.check_out_date > hotelNow().slice(0, 10) ? `<button class="btn btn-sm" data-restore="${s.id}" data-name="${esc(s.guest_name)}">Restore</button>` : ''}</td>
+        </tr>`).join('') : '<tr><td colspan="7" class="muted">No no-shows in these dates.</td></tr>';
+    } catch (e) { if (!e.silent) tb.innerHTML = `<tr><td colspan="7" class="form-error">${esc(e.message)}</td></tr>`; }
+  }
+  $('#ns-from').addEventListener('change', (e) => { if (e.target.value) { state.nsFrom = e.target.value; loadNoShows(); } });
+  $('#ns-to').addEventListener('change', (e) => { if (e.target.value) { state.nsTo = e.target.value; loadNoShows(); } });
+  $('#ns-print').addEventListener('click', () => window.print());
+
+  // Re-draw the lists when the hotel clock passes 23:55 (No show button) and reload just after 23:59 (auto no-show).
+  let lastMinute = null;
+  setInterval(() => {
+    if (!state.me) return;
+    const nowStr = hotelNow(); const minute = nowStr.slice(11);
+    if (minute === lastMinute) return;
+    lastMinute = minute;
+    if (minute === '00:00' || minute === '00:01' || minute >= '23:59') { refreshAll(); return; }
+    if (minute >= '23:55') {
+      if (state.board && !$('#tab-rooms').hidden) renderBoard();
+      if (state.ciData && !$('#tab-checkin').hidden) renderCheckinList();
+    }
+  }, 15000);
 
   // ---------- Staff ----------
   let staffCache = [];

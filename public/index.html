@@ -29,6 +29,7 @@
       <nav class="tabs" aria-label="Sections">
         <button class="tab active" data-tab="rooms">Rooms</button>
         <button class="tab" data-tab="checkin">Check-in list</button>
+        <button class="tab" data-tab="noshow">No-Show</button>
         <button class="tab" data-tab="history" data-perm="history">History</button>
         <button class="tab" data-tab="staff" data-admin hidden>Staff</button>
       </nav>
@@ -103,6 +104,32 @@
         <table class="table ci-table">
           <thead><tr><th>Room</th><th>Guest</th><th>Stay</th><th>Amount</th><th>Phone</th><th>Notes</th><th>Status</th></tr></thead>
           <tbody id="ci-body"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- No-Show -->
+    <section id="tab-noshow" class="page" hidden>
+      <div class="page-head">
+        <div>
+          <h1>No-Show</h1>
+          <p class="muted" style="margin:2px 0 0">Guests who did not arrive. They move here automatically at 23:59 hotel time on their check-in date.</p>
+        </div>
+        <div class="actions no-print">
+          <label class="inline-label">From <input type="date" id="ns-from" style="width:auto"></label>
+          <label class="inline-label">To <input type="date" id="ns-to" style="width:auto"></label>
+          <button class="btn btn-sm" id="ns-print">Print</button>
+        </div>
+      </div>
+      <div class="summary summary-3">
+        <div class="stat static stat-occupied"><span class="stat-label">No-shows</span><span class="stat-value" id="ns-total">–</span></div>
+        <div class="stat static"><span class="stat-label">Lost room revenue</span><span class="stat-value" id="ns-amount">–</span></div>
+        <div class="stat static"><span class="stat-label">Marked automatically</span><span class="stat-value" id="ns-auto">–</span></div>
+      </div>
+      <div class="panel table-wrap">
+        <table class="table ci-table ns-table">
+          <thead><tr><th>Expected</th><th>Guest</th><th>Room</th><th>Amount</th><th>Phone</th><th>Marked</th><th></th></tr></thead>
+          <tbody id="ns-body"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody>
         </table>
       </div>
     </section>

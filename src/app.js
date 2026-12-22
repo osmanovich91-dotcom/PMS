@@ -27,6 +27,8 @@ function createApp(db, opts = {}) {
   // ---------- Live updates ----------
   const clients = new Set();
   const broadcast = () => { for (const res of clients) res.write(`event: change\ndata: ${Date.now()}\n\n`); };
+  // Turn missed arrivals into no-shows at 23:59 hotel time, even if nobody has the site open.
+  setInterval(() => { try { if (svc.markNoShows()) broadcast(); } catch { /* try again next minute */ } }, 60000).unref();
   const keepAlive = setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 25000);
   keepAlive.unref();
 
@@ -88,7 +90,7 @@ function createApp(db, opts = {}) {
   app.get('/api/health', (req, res) => res.json({ ok: true }));
 
   app.use('/api', requireAuth);
-  app.get('/api/me', (req, res) => res.json({ user: svc.publicUser(req.user), today: svc.today(), permissions: PERMISSIONS }));
+  app.get('/api/me', (req, res) => res.json({ user: svc.publicUser(req.user), today: svc.today(), permissions: PERMISSIONS, hotelNow: svc.clock(), timeZone: svc.timeZone }));
   app.post('/api/me/password', (req, res, next) => { try { res.json(svc.changeOwnPassword(req.user, req.body)); } catch (e) { next(e); } });
 
   app.get('/api/events', (req, res) => {
@@ -100,9 +102,12 @@ function createApp(db, opts = {}) {
   });
 
   // Everything the homepage needs in one call.
-  app.get('/api/board', read(() => ({ summary: svc.summary(), rooms: svc.listRooms(), ...svc.todayLists() })));
+  app.get('/api/board', read(() => (svc.markNoShows() && broadcast(), { hotelNow: svc.clock(), summary: svc.summary(), rooms: svc.listRooms(), ...svc.todayLists() })));
   app.get('/api/rooms/:id', read((req) => svc.roomDetail(Number(req.params.id), req.user)));
-  app.get('/api/arrivals', read((req) => svc.arrivalsFor(req.query.date)));
+  app.get('/api/arrivals', read((req) => (svc.markNoShows() && broadcast(), { ...svc.arrivalsFor(req.query.date), hotelNow: svc.clock() })));
+  app.get('/api/no-shows', read((req) => (svc.markNoShows() && broadcast(), svc.listNoShows(req.query))));
+  app.post('/api/stays/:id/no-show', mutate((req) => svc.markNoShow(req.user, Number(req.params.id))));
+  app.post('/api/stays/:id/restore', mutate((req) => svc.restoreNoShow(req.user, Number(req.params.id))));
   app.post('/api/rooms/:id/status', mutate((req) => svc.roomAction(req.user, Number(req.params.id), req.body)));
 
   app.post('/api/stays', mutate((req) => svc.addGuest(req.user, req.body)));

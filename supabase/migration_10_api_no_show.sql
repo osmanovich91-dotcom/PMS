@@ -1,0 +1,6 @@
+-- public.pms_call gains (see the live function):
+--   * 'no_show', 'restore_no_show' (mutating) -> pms.a_no_show / pms.a_restore_no_show
+--   * 'no_shows' {from,to} (default: last 30 days)  -> pms.a_no_shows
+--   * board / arrivals / no_shows first run pms.mark_no_shows() as a safety net for the cron job
+--   * "today" is now the hotel's own date (pms.local_now(), time zone in pms.meta.tz)
+--   * me / board / arrivals return hotelNow (hotel local time) and me returns timeZone

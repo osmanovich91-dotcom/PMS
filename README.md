@@ -118,6 +118,13 @@ On the Check-in list, **Import from Booking.com** reads the reservations file do
 
 The Excel reader (`vendor/xlsx.full.min.js`, SheetJS, Apache-2.0) loads only when an Excel file is chosen.
 
+## No-shows
+
+- From **23:55 hotel time** on the check-in date, a **No show** button appears next to **Check in** (Check-in list and Today's check-in).
+- At **23:59 hotel time**, every guest still waiting is marked as a no-show automatically and moves to the **No-Show** page, so the day's check-in list is cleared. On the live site this runs in the database every minute (`pg_cron` job `pms-no-shows`), even when no one has the site open; the Node server does the same with a timer.
+- The **No-Show** page lists no-shows by date range with the amount, room, booking number and who marked it (or *Automatic*). **Restore** puts a guest back on today's check-in list if they turn up late and their stay has not ended.
+- Hotel time zone: `Africa/Cairo` (column `pms.meta.tz` on Supabase, `HOTEL_TZ` for the Node server).
+
 ## Single-file offline version
 
 `standalone/Index.html` (older version without payments and room assignment) is the whole site in one file with data kept in that browser only (use **Staff → Download backup** regularly). Use it on a single front-desk computer with no internet.

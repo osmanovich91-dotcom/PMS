@@ -254,6 +254,7 @@ tr.editing td { background: rgba(214, 173, 96, .08); }
 @media print {
   :root { color-scheme: light; --bg: #fff; --surface: #fff; --surface-2: #f3f3f3; --ink: #000; --ink-2: #222; --muted: #555; --line: #ccc; }
   .topbar, .no-print, .toast, #tab-rooms, #tab-history, #tab-staff, .ci-table .btn { display: none !important; }
+  .ns-table th:last-child, .ns-table td:last-child { display: none; }
   body { background: #fff; }
   .page { padding: 0; }
   .panel, .stat { box-shadow: none; }
@@ -284,3 +285,13 @@ tr.editing td { background: rgba(214, 173, 96, .08); }
 
 .totals { display: grid; gap: 6px; }
 .t-row { display: flex; justify-content: space-between; padding: 0 16px 0 22px; color: var(--ink-2); font-weight: 600; }
+
+/* No-show */
+.btn-noshow { background: transparent; border-color: var(--occupied); color: var(--occupied); }
+.btn-noshow:hover { background: var(--occupied); border-color: var(--occupied); color: var(--on-color); }
+.btn-pair { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.inline-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--ink-2); font-weight: 600; }
+.tag-auto { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); }
+@media (max-width: 720px) {
+  .ns-table th:nth-child(5), .ns-table td:nth-child(5) { display: none; }
+}

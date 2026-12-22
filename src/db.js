@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS stays (
   check_in_date   TEXT NOT NULL,          -- YYYY-MM-DD
   check_out_date  TEXT NOT NULL,          -- YYYY-MM-DD
   check_out_time  TEXT NOT NULL DEFAULT '12:00', -- HH:MM
-  status          TEXT NOT NULL CHECK (status IN ('reserved','checked_in','checked_out','cancelled')),
+  status          TEXT NOT NULL CHECK (status IN ('reserved','checked_in','checked_out','cancelled','no_show')),
   checked_in_at   TEXT,
   checked_out_at  TEXT,
   created_by      INTEGER REFERENCES users(id),
@@ -97,7 +97,7 @@ function migrate(db) {
         room_id INTEGER REFERENCES rooms(id),
         guest_name TEXT NOT NULL, phone TEXT, notes TEXT,
         check_in_date TEXT NOT NULL, check_out_date TEXT NOT NULL, check_out_time TEXT NOT NULL DEFAULT '12:00',
-        status TEXT NOT NULL CHECK (status IN ('reserved','checked_in','checked_out','cancelled')),
+        status TEXT NOT NULL CHECK (status IN ('reserved','checked_in','checked_out','cancelled','no_show')),
         checked_in_at TEXT, checked_out_at TEXT, created_by INTEGER REFERENCES users(id),
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         amount_usd REAL NOT NULL DEFAULT 0
@@ -112,6 +112,22 @@ function migrate(db) {
       PRAGMA foreign_keys = ON;`);
   }
   if (!db.prepare('PRAGMA table_info(stays)').all().some((c) => c.name === 'booking_ref')) db.exec('ALTER TABLE stays ADD COLUMN booking_ref TEXT');
+  // v6: no-shows. SQLite cannot alter a CHECK, so rebuild the table once if it lacks 'no_show'.
+  const staysSql = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'stays'").get().sql;
+  if (!staysSql.includes('no_show')) {
+    const cols = db.prepare('PRAGMA table_info(stays)').all().map((c) => c.name).join(', ');
+    db.exec(`PRAGMA foreign_keys = OFF; BEGIN;
+      CREATE TABLE stays_new (${staysSql.slice(staysSql.indexOf('(') + 1, staysSql.lastIndexOf(')')).replace("'cancelled')", "'cancelled','no_show')")});
+      INSERT INTO stays_new (${cols}) SELECT ${cols} FROM stays;
+      DROP TABLE stays;
+      ALTER TABLE stays_new RENAME TO stays;
+      CREATE INDEX IF NOT EXISTS idx_stays_room_status ON stays(room_id, status);
+      CREATE INDEX IF NOT EXISTS idx_stays_dates ON stays(check_in_date, check_out_date);
+      COMMIT; PRAGMA foreign_keys = ON;`);
+  }
+  const sc = db.prepare('PRAGMA table_info(stays)').all().map((c) => c.name);
+  if (!sc.includes('no_show_at')) db.exec('ALTER TABLE stays ADD COLUMN no_show_at TEXT');
+  if (!sc.includes('no_show_by')) db.exec('ALTER TABLE stays ADD COLUMN no_show_by INTEGER REFERENCES users(id)');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_stays_booking_ref ON stays(booking_ref) WHERE booking_ref IS NOT NULL');
   db.exec(`CREATE TABLE IF NOT EXISTS payments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

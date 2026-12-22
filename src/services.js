@@ -112,7 +112,17 @@ function localToday(now = new Date()) {
   return `${y}-${m}-${d}`;
 }
 
-function createServices(db, { today = () => localToday() } = {}) {
+// Hotel wall-clock time as 'YYYY-MM-DDTHH:MM' in the hotel's time zone.
+const HOTEL_TZ = process.env.HOTEL_TZ || 'Africa/Cairo';
+function hotelNow(date = new Date(), timeZone = HOTEL_TZ) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(date).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
+function createServices(db, { today = () => hotelNow().slice(0, 10), now } = {}) {
+  // Clock used for no-shows; when only "today" is given (tests), use that day at the current hotel time.
+  const clock = now || (() => `${today()}T${hotelNow().slice(11)}`);
   const q = {
     room: db.prepare('SELECT * FROM rooms WHERE id = ?'),
     stay: db.prepare('SELECT * FROM stays WHERE id = ?'),
@@ -363,6 +373,58 @@ function createServices(db, { today = () => localToday() } = {}) {
     });
   }
 
+  // ---------- No-shows ----------
+  // From 23:59 (hotel time) on the check-in date, a guest who has not arrived becomes a no-show.
+  function markNoShows() {
+    const n = clock();
+    const due = db.prepare("SELECT * FROM stays WHERE status = 'reserved' AND check_in_date || 'T23:59' <= ?").all(n);
+    if (!due.length) return 0;
+    tx(db, () => {
+      for (const s of due) {
+        db.prepare("UPDATE stays SET status = 'no_show', no_show_at = datetime('now'), no_show_by = NULL WHERE id = ?").run(s.id);
+        q.log.run(s.room_id, s.id, null, 'no_show', `${s.guest_name} did not arrive on ${s.check_in_date}. Marked as no-show automatically.`);
+      }
+    });
+    return due.length;
+  }
+  function markNoShow(user, stayId) {
+    requirePerm(user, 'checkin');
+    return tx(db, () => {
+      const s = getStay(stayId);
+      if (s.status !== 'reserved') throw new AppError(409, 'This guest is not waiting to check in');
+      if (clock() < `${s.check_in_date}T23:55`) throw new AppError(400, 'No show can be marked from 23:55 on the check-in date');
+      db.prepare("UPDATE stays SET status = 'no_show', no_show_at = datetime('now'), no_show_by = ? WHERE id = ?").run(user.id, s.id);
+      log(user, s.room_id, s.id, 'no_show', `${s.guest_name} marked as no-show (expected ${s.check_in_date})`);
+      return withPayments(getStay(s.id));
+    });
+  }
+  function restoreNoShow(user, stayId) {
+    requirePerm(user, 'edit_guests');
+    return tx(db, () => {
+      const s = getStay(stayId);
+      const t = today();
+      if (s.status !== 'no_show') throw new AppError(409, 'This reservation is not a no-show');
+      if (s.check_out_date <= t) throw new AppError(400, 'The stay dates have passed. Add the guest again with new dates.');
+      const inDate = s.check_in_date > t ? s.check_in_date : t;
+      let roomId = s.room_id;
+      if (roomId && q.overlap.get(roomId, s.id, s.check_out_date, inDate)) roomId = null;
+      db.prepare("UPDATE stays SET status = 'reserved', check_in_date = ?, room_id = ?, no_show_at = NULL, no_show_by = NULL WHERE id = ?").run(inDate, roomId, s.id);
+      log(user, roomId, s.id, 'restore', `${s.guest_name} moved back to the check-in list for ${inDate}`);
+      return withPayments(getStay(s.id));
+    });
+  }
+  function listNoShows({ from, to } = {}) {
+    const t = today();
+    to = to && DATE.safeParse(to).success ? to : t;
+    from = from && DATE.safeParse(from).success ? from : new Date(Date.parse(t + 'T00:00:00Z') - 30 * 864e5).toISOString().slice(0, 10);
+    const rows = db.prepare(`
+      SELECT s.*, r.number AS room_number, r.room_type, u.full_name AS no_show_by_name
+      FROM stays s LEFT JOIN rooms r ON r.id = s.room_id LEFT JOIN users u ON u.id = s.no_show_by
+      WHERE s.status = 'no_show' AND s.check_in_date BETWEEN ? AND ?
+      ORDER BY s.check_in_date DESC, s.guest_name`).all(from, to);
+    return { from, to, items: withPaymentsAll(rows) };
+  }
+
   function editGuest(user, stayId, input) {
     requirePerm(user, 'edit_guests');
     const d = parse(stayUpdate, input);
@@ -554,10 +616,10 @@ function createServices(db, { today = () => localToday() } = {}) {
   }
 
   return {
-    today, listRooms, summary, todayLists, roomDetail, listHistory,
+    today, clock, timeZone: HOTEL_TZ, markNoShows, markNoShow, restoreNoShow, listNoShows, listRooms, summary, todayLists, roomDetail, listHistory,
     addGuest, checkIn, addPayment, importBookings, checkOut, cancelReservation, editGuest, changeRoom, roomAction,
     listUsers, createUser, updateUser, deleteUser, changeOwnPassword, publicUser, arrivalsFor, can,
   };
 }
 
-module.exports = { createServices, AppError, localToday, PERMISSIONS };
+module.exports = { createServices, AppError, localToday, hotelNow, PERMISSIONS };

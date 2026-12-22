@@ -20,7 +20,7 @@ const roomId = (board, number) => board.rooms.find((r) => r.number === number).i
 
 before(async () => {
   const db = openDb(':memory:');
-  const app = createApp(db, { today: () => today });
+  const app = createApp(db, { today: () => today, now: () => `${today}T12:00` });
   await new Promise((r) => { server = app.listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
 });

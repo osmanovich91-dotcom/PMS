@@ -71,6 +71,9 @@ const LocalBackend = (() => {
     if (method === 'GET' && path === '/api/board') return call('board');
     if (method === 'GET' && path === '/api/arrivals') return call('arrivals', { date: q.date });
     if (method === 'GET' && (r = m(/^\/api\/rooms\/(\d+)$/))) return call('room', { id: Number(r[1]) });
+    if (method === 'GET' && path === '/api/no-shows') return call('no_shows', { from: q.from || '', to: q.to || '' });
+    if (method === 'POST' && (r = m(/^\/api\/stays\/(\d+)\/no-show$/))) return mutate('no_show', { id: Number(r[1]) });
+    if (method === 'POST' && (r = m(/^\/api\/stays\/(\d+)\/restore$/))) return mutate('restore_no_show', { id: Number(r[1]) });
     if (method === 'POST' && (r = m(/^\/api\/rooms\/(\d+)\/status$/))) return mutate('room_action', { ...body, id: Number(r[1]) });
     if (method === 'POST' && path === '/api/stays') return mutate('add_guest', body);
     if (method === 'POST' && path === '/api/import') return mutate('import', { rows: body?.rows || [] });
