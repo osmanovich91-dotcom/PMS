@@ -113,16 +113,19 @@
       <div class="page-head">
         <div>
           <h1>No-Show</h1>
-          <p class="muted" style="margin:2px 0 0">Guests who did not arrive. They move here automatically at 23:59 hotel time on their check-in date.</p>
+          <p class="muted" id="ns-sub" style="margin:2px 0 0"></p>
+          <p class="muted" style="margin:2px 0 0;font-size:13px">Guests who did not arrive move here automatically at 23:59 hotel time on their check-in date.</p>
         </div>
         <div class="actions no-print">
-          <label class="inline-label">From <input type="date" id="ns-from" style="width:auto"></label>
-          <label class="inline-label">To <input type="date" id="ns-to" style="width:auto"></label>
+          <button class="btn btn-sm" id="ns-prev" aria-label="Previous day">‹</button>
+          <input type="date" id="ns-date" aria-label="Date" style="width:auto">
+          <button class="btn btn-sm" id="ns-next" aria-label="Next day">›</button>
+          <button class="btn btn-sm" id="ns-today">Latest</button>
           <button class="btn btn-sm" id="ns-print">Print</button>
         </div>
       </div>
       <div class="summary summary-3">
-        <div class="stat static stat-occupied"><span class="stat-label">No-shows</span><span class="stat-value" id="ns-total">–</span></div>
+        <div class="stat static stat-occupied"><span class="stat-label">No-shows this day</span><span class="stat-value" id="ns-total">–</span></div>
         <div class="stat static"><span class="stat-label">Lost room revenue</span><span class="stat-value" id="ns-amount">–</span></div>
         <div class="stat static"><span class="stat-label">Marked automatically</span><span class="stat-value" id="ns-auto">–</span></div>
       </div>

@@ -9,7 +9,7 @@
   const STATUS_LABEL = { occupied: 'Occupied', available: 'Available', cleaning: 'Cleaning', maintenance: 'Maintenance' };
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  const state = { me: null, today: null, board: null, filter: 'all', openRoomId: null, historyOffset: 0, permLabels: {}, ciDate: null, editingUserId: null, tz: 'Africa/Cairo', ciData: null, nsFrom: null, nsTo: null };
+  const state = { me: null, today: null, board: null, filter: 'all', openRoomId: null, historyOffset: 0, permLabels: {}, ciDate: null, editingUserId: null, tz: 'Africa/Cairo', ciData: null, nsDate: null };
   const can = (p) => !!state.me && (state.me.role === 'admin' || (state.me.permissions || []).includes(p));
 
   // ---------- Helpers ----------
@@ -941,11 +941,15 @@
 
   // ---------- No-Show ----------
   async function loadNoShows() {
-    if (!state.nsTo) { state.nsTo = state.today; state.nsFrom = addDays(state.today, -30); }
-    $('#ns-from').value = state.nsFrom; $('#ns-to').value = state.nsTo;
+    if (!state.nsDate) state.nsDate = latestNoShowDay();
+    const day = state.nsDate;
+    $('#ns-date').value = day;
+    const d = new Date(day + 'T12:00:00');
+    $('#ns-sub').textContent = `${day === hotelNow().slice(0, 10) ? 'Today, ' : day === addDays(hotelNow().slice(0, 10), -1) ? 'Yesterday, ' : ''}${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`;
     const tb = $('#ns-body');
     try {
-      const { items } = await api('GET', `/api/no-shows?from=${encodeURIComponent(state.nsFrom)}&to=${encodeURIComponent(state.nsTo)}`);
+      const { items } = await api('GET', `/api/no-shows?from=${day}&to=${day}`);
+      if (day !== state.nsDate) return; // the day changed while loading
       remember(items);
       $('#ns-total').textContent = items.length;
       $('#ns-amount').textContent = fmtUsd(items.reduce((t, s) => t + finalOf(s.amount_usd || 0), 0));
@@ -959,11 +963,15 @@
           <td class="nowrap">${esc(s.phone || '–')}</td>
           <td class="nowrap">${s.no_show_by ? esc(s.no_show_by_name || 'Staff') : '<span class="tag-auto">Automatic</span>'}${s.no_show_at ? `<div class="muted" style="font-size:12px">${fmtDateTime(s.no_show_at)}</div>` : ''}</td>
           <td class="nowrap">${can('edit_guests') && s.check_out_date > hotelNow().slice(0, 10) ? `<button class="btn btn-sm" data-restore="${s.id}" data-name="${esc(s.guest_name)}">Restore</button>` : ''}</td>
-        </tr>`).join('') : '<tr><td colspan="7" class="muted">No no-shows in these dates.</td></tr>';
+        </tr>`).join('') : '<tr><td colspan="7" class="muted">No no-shows on this day.</td></tr>';
     } catch (e) { if (!e.silent) tb.innerHTML = `<tr><td colspan="7" class="form-error">${esc(e.message)}</td></tr>`; }
   }
-  $('#ns-from').addEventListener('change', (e) => { if (e.target.value) { state.nsFrom = e.target.value; loadNoShows(); } });
-  $('#ns-to').addEventListener('change', (e) => { if (e.target.value) { state.nsTo = e.target.value; loadNoShows(); } });
+  // The latest day that has no-shows so far: today from 23:55 (manual no-shows start then), otherwise yesterday.
+  function latestNoShowDay() { const n = hotelNow(); return n.slice(11) >= '23:55' ? n.slice(0, 10) : addDays(n.slice(0, 10), -1); }
+  $('#ns-date').addEventListener('change', (e) => { if (e.target.value) { state.nsDate = e.target.value; loadNoShows(); } });
+  $('#ns-prev').addEventListener('click', () => { state.nsDate = addDays(state.nsDate || latestNoShowDay(), -1); loadNoShows(); });
+  $('#ns-next').addEventListener('click', () => { state.nsDate = addDays(state.nsDate || latestNoShowDay(), 1); loadNoShows(); });
+  $('#ns-today').addEventListener('click', () => { state.nsDate = latestNoShowDay(); loadNoShows(); });
   $('#ns-print').addEventListener('click', () => window.print());
 
   // Re-draw the lists when the hotel clock passes 23:55 (No show button) and reload just after 23:59 (auto no-show).
