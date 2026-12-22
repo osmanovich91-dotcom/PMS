@@ -685,8 +685,9 @@ const LocalBackend = (() => {
       return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
     } catch { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${d.toTimeString().slice(0, 5)}`; }
   }
-  // The No show button appears from 23:55 hotel time on the check-in date, and any time once that date has passed.
-  const noShowDue = (s) => s.status === 'reserved' && hotelNow() >= `${s.check_in_date}T23:55`;
+  // The No show button appears from 23:55 hotel time on the check-in date (and after it).
+  // A reservation restored from the No-Show list can be marked again at any time.
+  const noShowDue = (s) => s.status === 'reserved' && (!!s.restored || hotelNow() >= `${s.check_in_date}T23:55`);
   const noShowBtn = (s) => (can('checkin') && noShowDue(s) ? `<button class="btn btn-noshow btn-sm" data-noshow="${s.id}" data-name="${esc(s.guest_name)}">No show</button>` : '');
   function addDays(iso, n) {
     const [y, m, d] = iso.split('-').map(Number);

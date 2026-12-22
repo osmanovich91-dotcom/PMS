@@ -53,6 +53,9 @@ test('No show: manual from 23:55, automatic at 23:59, restore puts the guest bac
   assert.equal(r.status, 200);
   assert.equal(r.body.status, 'reserved');
   assert.equal(r.body.check_in_date, '2026-12-21');
+  // A restored guest can be marked as no-show again straight away.
+  const again = await call('admin', 'POST', `/api/stays/${a.body.id}/no-show`);
+  assert.equal(again.status, 200, JSON.stringify(again.body));
   // Mia's stay has ended, so she cannot be restored.
   assert.equal((await call('admin', 'POST', `/api/stays/${b.body.id}/restore`)).status, 400);
 });

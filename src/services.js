@@ -392,7 +392,7 @@ function createServices(db, { today = () => hotelNow().slice(0, 10), now } = {})
     return tx(db, () => {
       const s = getStay(stayId);
       if (s.status !== 'reserved') throw new AppError(409, 'This guest is not waiting to check in');
-      if (clock() < `${s.check_in_date}T23:55`) throw new AppError(400, 'No show can be marked from 23:55 on the check-in date');
+      if (!s.restored && clock() < `${s.check_in_date}T23:55`) throw new AppError(400, 'No show can be marked from 23:55 on the check-in date');
       db.prepare("UPDATE stays SET status = 'no_show', no_show_at = datetime('now'), no_show_by = ? WHERE id = ?").run(user.id, s.id);
       log(user, s.room_id, s.id, 'no_show', `${s.guest_name} marked as no-show (expected ${s.check_in_date})`);
       return withPayments(getStay(s.id));
@@ -408,7 +408,7 @@ function createServices(db, { today = () => hotelNow().slice(0, 10), now } = {})
       const inDate = s.check_in_date > t ? s.check_in_date : t;
       let roomId = s.room_id;
       if (roomId && q.overlap.get(roomId, s.id, s.check_out_date, inDate)) roomId = null;
-      db.prepare("UPDATE stays SET status = 'reserved', check_in_date = ?, room_id = ?, no_show_at = NULL, no_show_by = NULL WHERE id = ?").run(inDate, roomId, s.id);
+      db.prepare("UPDATE stays SET status = 'reserved', check_in_date = ?, room_id = ?, no_show_at = NULL, no_show_by = NULL, restored = 1 WHERE id = ?").run(inDate, roomId, s.id);
       log(user, roomId, s.id, 'restore', `${s.guest_name} moved back to the check-in list for ${inDate}`);
       return withPayments(getStay(s.id));
     });

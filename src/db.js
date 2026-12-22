@@ -127,6 +127,7 @@ function migrate(db) {
   }
   const sc = db.prepare('PRAGMA table_info(stays)').all().map((c) => c.name);
   if (!sc.includes('no_show_at')) db.exec('ALTER TABLE stays ADD COLUMN no_show_at TEXT');
+  if (!sc.includes('restored')) db.exec('ALTER TABLE stays ADD COLUMN restored INTEGER NOT NULL DEFAULT 0');
   if (!sc.includes('no_show_by')) db.exec('ALTER TABLE stays ADD COLUMN no_show_by INTEGER REFERENCES users(id)');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_stays_booking_ref ON stays(booking_ref) WHERE booking_ref IS NOT NULL');
   db.exec(`CREATE TABLE IF NOT EXISTS payments (
