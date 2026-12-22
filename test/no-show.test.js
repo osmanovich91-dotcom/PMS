@@ -24,14 +24,14 @@ before(async () => {
 });
 after(() => server.close());
 
-test('No show: manual from 23:55, automatic at 23:59, restore puts the guest back', async () => {
+test('No show: manual any time on the check-in date, automatic at 23:59, restore puts the guest back', async () => {
   const a = await call('admin', 'POST', '/api/stays', { guestName: 'Late Larry', checkInDate: '2026-12-20', checkOutDate: '2026-12-23', amountUsd: 200, checkInNow: false });
   const b = await call('admin', 'POST', '/api/stays', { guestName: 'Missing Mia', checkInDate: '2026-12-20', checkOutDate: '2026-12-21', checkInNow: false });
   assert.equal(a.status, 200);
 
-  now = '2026-12-20T23:54';
+  now = '2026-12-19T23:00';
   assert.equal((await call('admin', 'POST', `/api/stays/${a.body.id}/no-show`)).status, 400);
-  now = '2026-12-20T23:55';
+  now = '2026-12-20T10:05';
   const m = await call('admin', 'POST', `/api/stays/${a.body.id}/no-show`);
   assert.equal(m.status, 200);
   assert.equal(m.body.status, 'no_show');

@@ -685,8 +685,8 @@ const LocalBackend = (() => {
       return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
     } catch { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${d.toTimeString().slice(0, 5)}`; }
   }
-  // The No show button appears from 23:55 hotel time on the check-in date (or later, if the guest is still waiting).
-  const noShowDue = (s) => s.status === 'reserved' && hotelNow() >= `${s.check_in_date}T23:55`;
+  // The No show button is available any time from the check-in date (hotel time).
+  const noShowDue = (s) => s.status === 'reserved' && hotelNow().slice(0, 10) >= s.check_in_date;
   const noShowBtn = (s) => (can('checkin') && noShowDue(s) ? `<button class="btn btn-noshow btn-sm" data-noshow="${s.id}" data-name="${esc(s.guest_name)}">No show</button>` : '');
   function addDays(iso, n) {
     const [y, m, d] = iso.split('-').map(Number);
@@ -1589,7 +1589,7 @@ const LocalBackend = (() => {
 
   // ---------- No-Show ----------
   async function loadNoShows() {
-    if (!state.nsDate) state.nsDate = latestNoShowDay();
+    if (!state.nsDate) { await refreshLatest(); state.nsDate = latestNoShowDay(); }
     const day = state.nsDate;
     $('#ns-date').value = day;
     const d = new Date(day + 'T12:00:00');
@@ -1614,15 +1614,21 @@ const LocalBackend = (() => {
         </tr>`).join('') : '<tr><td colspan="7" class="muted">No no-shows on this day.</td></tr>';
     } catch (e) { if (!e.silent) tb.innerHTML = `<tr><td colspan="7" class="form-error">${esc(e.message)}</td></tr>`; }
   }
-  // The latest day that has no-shows so far: today from 23:55 (manual no-shows start then), otherwise yesterday.
-  function latestNoShowDay() { const n = hotelNow(); return n.slice(11) >= '23:55' ? n.slice(0, 10) : addDays(n.slice(0, 10), -1); }
+  // Opens on today if someone was already marked today, otherwise yesterday (when the automatic run happened).
+  let latestCache = null;
+  function latestNoShowDay() { const t = hotelNow().slice(0, 10); return latestCache?.today === t && latestCache.hasToday ? t : addDays(t, -1); }
+  async function refreshLatest() {
+    const t = hotelNow().slice(0, 10);
+    const { items } = await api('GET', `/api/no-shows?from=${t}&to=${t}`).catch(() => ({ items: [] }));
+    latestCache = { today: t, hasToday: items.length > 0 };
+  }
   $('#ns-date').addEventListener('change', (e) => { if (e.target.value) { state.nsDate = e.target.value; loadNoShows(); } });
   $('#ns-prev').addEventListener('click', () => { state.nsDate = addDays(state.nsDate || latestNoShowDay(), -1); loadNoShows(); });
   $('#ns-next').addEventListener('click', () => { state.nsDate = addDays(state.nsDate || latestNoShowDay(), 1); loadNoShows(); });
-  $('#ns-today').addEventListener('click', () => { state.nsDate = latestNoShowDay(); loadNoShows(); });
+  $('#ns-today').addEventListener('click', async () => { await refreshLatest(); state.nsDate = latestNoShowDay(); loadNoShows(); });
   $('#ns-print').addEventListener('click', () => window.print());
 
-  // Re-draw the lists when the hotel clock passes 23:55 (No show button) and reload just after 23:59 (auto no-show).
+  // Reload just after 23:59 (auto no-show) and at midnight, when No show buttons appear for the new day.
   let lastMinute = null;
   setInterval(() => {
     if (!state.me) return;
@@ -1630,10 +1636,6 @@ const LocalBackend = (() => {
     if (minute === lastMinute) return;
     lastMinute = minute;
     if (minute === '00:00' || minute === '00:01' || minute >= '23:59') { refreshAll(); return; }
-    if (minute >= '23:55') {
-      if (state.board && !$('#tab-rooms').hidden) renderBoard();
-      if (state.ciData && !$('#tab-checkin').hidden) renderCheckinList();
-    }
   }, 15000);
 
   // ---------- Staff ----------
