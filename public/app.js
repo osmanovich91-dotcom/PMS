@@ -32,8 +32,8 @@
       return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
     } catch { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${d.toTimeString().slice(0, 5)}`; }
   }
-  // The No show button is available any time from the check-in date (hotel time).
-  const noShowDue = (s) => s.status === 'reserved' && hotelNow().slice(0, 10) >= s.check_in_date;
+  // The No show button appears from 23:55 hotel time on the check-in date, and any time once that date has passed.
+  const noShowDue = (s) => s.status === 'reserved' && hotelNow() >= `${s.check_in_date}T23:55`;
   const noShowBtn = (s) => (can('checkin') && noShowDue(s) ? `<button class="btn btn-noshow btn-sm" data-noshow="${s.id}" data-name="${esc(s.guest_name)}">No show</button>` : '');
   function addDays(iso, n) {
     const [y, m, d] = iso.split('-').map(Number);
@@ -980,7 +980,7 @@
   $('#ns-today').addEventListener('click', async () => { await refreshLatest(); state.nsDate = latestNoShowDay(); loadNoShows(); });
   $('#ns-print').addEventListener('click', () => window.print());
 
-  // Reload just after 23:59 (auto no-show) and at midnight, when No show buttons appear for the new day.
+  // Re-draw the lists when the hotel clock passes 23:55 (No show button) and reload just after 23:59 (auto no-show).
   let lastMinute = null;
   setInterval(() => {
     if (!state.me) return;
@@ -988,6 +988,10 @@
     if (minute === lastMinute) return;
     lastMinute = minute;
     if (minute === '00:00' || minute === '00:01' || minute >= '23:59') { refreshAll(); return; }
+    if (minute >= '23:55') {
+      if (state.board && !$('#tab-rooms').hidden) renderBoard();
+      if (state.ciData && !$('#tab-checkin').hidden) renderCheckinList();
+    }
   }, 15000);
 
   // ---------- Staff ----------

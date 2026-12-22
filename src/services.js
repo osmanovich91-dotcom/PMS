@@ -392,7 +392,7 @@ function createServices(db, { today = () => hotelNow().slice(0, 10), now } = {})
     return tx(db, () => {
       const s = getStay(stayId);
       if (s.status !== 'reserved') throw new AppError(409, 'This guest is not waiting to check in');
-      if (today() < s.check_in_date) throw new AppError(400, 'No show can be marked from the check-in date');
+      if (clock() < `${s.check_in_date}T23:55`) throw new AppError(400, 'No show can be marked from 23:55 on the check-in date');
       db.prepare("UPDATE stays SET status = 'no_show', no_show_at = datetime('now'), no_show_by = ? WHERE id = ?").run(user.id, s.id);
       log(user, s.room_id, s.id, 'no_show', `${s.guest_name} marked as no-show (expected ${s.check_in_date})`);
       return withPayments(getStay(s.id));

@@ -1,0 +1,2 @@
+-- pms.a_no_show: staff may mark a no-show from 23:55 hotel time on the check-in date, or any time once the date has passed.
+-- (Applied as pms_12_no_show_from_2355; same body as in migration_09.)
